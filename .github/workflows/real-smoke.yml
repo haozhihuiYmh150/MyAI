@@ -1,0 +1,45 @@
+name: Real CPU Smoke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  llama:
+    name: llama.cpp on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: ubuntu-x64
+          - os: macos-15
+            target: macos-arm64
+          - os: windows-2025
+            target: windows-x64-cpu
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run real model smoke test
+        run: python tests/real_smoke.py --target ${{ matrix.target }} --available-models smoke
+      - name: Upload diagnostic session
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: myai-diagnostics-${{ matrix.target }}
+          path: |
+            logs/**/hardware.json
+            logs/**/selection.json
+            logs/**/versions.json
+            logs/**/launcher.log
+            logs/**/error.json
+          if-no-files-found: ignore

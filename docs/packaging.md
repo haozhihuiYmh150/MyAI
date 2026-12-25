@@ -13,6 +13,8 @@ My AI separates **package production** from **offline runtime**.
 
 The final user must not need Python, Node.js, Git, CMake, CUDA Toolkit or an internet connection.
 
+The packaging machine must not choose a model based on its own hardware. It assembles the model profiles declared for the package. The launcher on the target computer probes that computer and selects only from models physically present in the package. GitHub Actions uses its runner as a simulated target and explicitly limits the smoke job to the small smoke model.
+
 ## Planned Repository Layout
 
 ```text
@@ -49,11 +51,11 @@ python packaging/build.py --target windows-x64
 The builder will eventually:
 
 1. Read pinned versions and URLs from `packaging/manifest.json`.
-2. Download OpenCode Desktop, llama.cpp, ripgrep and the selected GGUF model.
+2. Download OpenCode Desktop, llama.cpp, ripgrep and the GGUF model profiles declared for the package.
 3. Verify every downloaded file with SHA256.
 4. Assemble the platform package under `dist/`.
 5. Copy the matching launcher and configuration.
-6. Run package structure and offline smoke checks.
+6. Run package structure and offline smoke checks. Hardware selection is tested by the runtime test on the runner, not by the builder.
 7. Write `SHA256SUMS` and a package manifest.
 
 The first implementation will run locally. GitHub Actions can execute the same build command later; it should not introduce a second packaging implementation.

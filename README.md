@@ -60,7 +60,7 @@ My AI Launcher
 
 ```text
 MyAI/
-  docs/                 # 调研、模型评测和打包设计
+  docs/                 # 调研、模型评测、打包和日志设计
   launcher/             # 最终用户使用的跨平台启动脚本
   packaging/            # 开发者使用的联网制作工具
   config/               # 配置模板
@@ -68,7 +68,7 @@ MyAI/
   README.md
 ```
 
-`packaging/` 负责把 OpenCode、llama.cpp、ripgrep 和固定模型组装成最终成品；`dist/` 和 `runtime/` 属于构建输出，不进入 Git。
+`packaging/` 负责把 OpenCode、llama.cpp、ripgrep 和声明的模型档位组装成最终成品；目标机启动时才读取 CPU、DRAM、SSD 空间和 GPU，并在实际随包提供的模型中选择。`dist/` 和 `runtime/` 属于构建输出，不进入 Git。
 
 ## 制作与发布
 
@@ -84,7 +84,7 @@ dist/MyAI-Windows-x64/
           └── 压缩后上传网盘/GitHub Release
 ```
 
-详细设计见 [docs/packaging.md](docs/packaging.md)。当前构建工具尚未实现。
+详细设计见 [docs/packaging.md](docs/packaging.md)，日志约定见 [docs/logging.md](docs/logging.md)。当前构建工具尚未实现。
 
 ## 发布包形态
 
@@ -109,6 +109,10 @@ MyAI/
 ```
 
 U 盘格式建议 exFAT 或 NTFS。运行时优先复制到本地用户目录，避免 U 盘速度、只读权限和 exFAT 执行权限问题。
+
+每次启动创建独立的 session 日志目录，硬件报告、模型选型、校验结果、llama-server 和 OpenCode 生命周期日志集中保存在同一处，方便问题追踪。
+
+日志只从源头写入常规硬件和生命周期字段，不记录 Prompt、模型回答、文档内容、账号密钥、主机名、用户名、序列号、MAC 地址或完整路径；不会自动上传。详见 [docs/logging.md](docs/logging.md)。
 
 ## 运行流程
 

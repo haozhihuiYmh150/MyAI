@@ -1,0 +1,61 @@
+{
+  "models": {
+    "smoke": {
+      "repository": "bartowski/SmolLM2-135M-Instruct-GGUF",
+      "revision": "09816acd5d99df7be770d85ea30822623dab342c",
+      "filename": "SmolLM2-135M-Instruct-Q4_K_M.gguf",
+      "sha256": "2e8040ceae7815abe0dcb3540b9995eaa1fa0d2ca9e797d0a635ae4433c68c2d",
+      "size": 105454432,
+      "min_dram_gb": 4,
+      "min_vram_gb": 0,
+      "min_free_disk_gb": 1
+    },
+    "ornith-9b-q4": {
+      "repository": "ornith-ai/Ornith-1.0-9B-GGUF",
+      "revision": "3296bc7a404871a72ac3f1903f561459c09b5c17",
+      "filename": "ornith-1.0-9b-Q4_K_M.gguf",
+      "sha256": "5720d1f671b4996481274fffe01868c3c36e87c135cc8538471cc7bd6087b106",
+      "size": 5629108704,
+      "min_dram_gb": 16,
+      "min_vram_gb": 8,
+      "min_free_disk_gb": 8
+    }
+  },
+  "llama_cpp": {
+    "version": "b11418",
+    "artifacts": {
+      "ubuntu-x64": {
+        "filename": "llama-b11418-bin-ubuntu-x64.tar.gz",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11418/llama-b11418-bin-ubuntu-x64.tar.gz",
+        "sha256": "828f21de3c50f47bf7af0a667f535a486360000fc2f592de40936f1278c1e6d4"
+      },
+      "macos-arm64": {
+        "filename": "llama-b11418-bin-macos-arm64.tar.gz",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11418/llama-b11418-bin-macos-arm64.tar.gz",
+        "sha256": "ff3af4ee8ed224da3990bb7634a1a65eb14ffcb95fdfdce1773fe0a055d52792"
+      },
+      "windows-x64-cpu": {
+        "filename": "llama-b11418-bin-win-cpu-x64.zip",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11418/llama-b11418-bin-win-cpu-x64.zip",
+        "sha256": "19e10fed024c3c173e67141dcaf8fd595264d6e626d7b11f959a79df96a1fe03"
+      }
+    }
+  },
+  "opencode": {
+    "version": "1.18.18",
+    "artifacts": {
+      "ubuntu-x64": {
+        "filename": "opencode-linux-x64.tar.gz",
+        "sha256": "0cddc222418b8553669905a8980c0cda7088f00da24d83d6ac76b01c9fdb2aaf"
+      },
+      "macos-arm64": {
+        "filename": "opencode-darwin-arm64.zip",
+        "sha256": "7d668bf26496fec8686d4e51ebb1ac2bd2e393f0c1620aa696c4c242a9e5806a"
+      },
+      "windows-x64-cpu": {
+        "filename": "opencode-windows-x64.zip",
+        "sha256": "c6d265376fdb93164013671b0cf402410184f73c34fc15d82d40a16a745b15f4"
+      }
+    }
+  }
+}
