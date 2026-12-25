@@ -20,10 +20,7 @@ jobs:
         include:
           - os: ubuntu-24.04
             target: ubuntu-x64
-          - os: macos-15
-            target: macos-arm64
-          - os: windows-2025
-            target: windows-x64-cpu
+          # macOS and Windows are validated separately before re-enabling them here.
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
