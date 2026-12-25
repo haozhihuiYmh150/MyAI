@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a real CPU llama.cpp inference smoke test without external packages."""
+"""Run a real CPU/GPU llama.cpp and OpenCode smoke test without external packages."""
 
 from __future__ import annotations
 
@@ -22,6 +22,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "launcher"))
 from hardware import report, select_model
 
+FIXTURE_NAME = "notes-4f7c.txt"
+FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / FIXTURE_NAME
+FIXTURE_CONTENT = FIXTURE_PATH.read_text(encoding="utf-8")
+
 
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -36,7 +40,7 @@ def download(url: str, destination: Path) -> None:
     request = urllib.request.Request(url, headers={"User-Agent": "MyAI-real-smoke"})
     with urllib.request.urlopen(request, timeout=60) as response, destination.open("wb") as output:
         shutil.copyfileobj(response, output, length=1024 * 1024)
-    elapsed = time.monotonic() - started
+    elapsed = max(time.monotonic() - started, 0.001)
     mb = destination.stat().st_size / 1e6
     print(f"Download: {mb:.2f} MB in {elapsed:.2f}s ({mb / elapsed:.2f} MB/s)", flush=True)
 
@@ -84,14 +88,13 @@ def request_json(url: str, payload: dict | None = None, timeout: float = 10) -> 
         data = json.dumps(payload).encode()
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(url, data=data, headers=headers)
-    # Never send loopback health/API calls through a developer's HTTP proxy.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with opener.open(request, timeout=timeout) as response:
         return json.loads(response.read())
 
 
 def wait_until_ready(base_url: str, process: subprocess.Popen[bytes]) -> None:
-    deadline = time.monotonic() + 120
+    deadline = time.monotonic() + 180
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError("Server exited before ready")
@@ -115,12 +118,120 @@ def stop(process: subprocess.Popen[bytes]) -> None:
         process.wait(timeout=15)
 
 
+def opencode_environment(root: Path) -> dict[str, str]:
+    home = root / "home"
+    for subdir in (".config", ".local/share", ".cache", ".local/state"):
+        (home / subdir).mkdir(parents=True, exist_ok=True)
+    env = os.environ.copy()
+    for key in list(env):
+        if key == "OPENCODE" or key.startswith("OPENCODE_"):
+            env.pop(key, None)
+    for key in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy"):
+        env.pop(key, None)
+    env.update({
+        "HOME": str(home),
+        "XDG_CONFIG_HOME": str(home / ".config"),
+        "XDG_DATA_HOME": str(home / ".local/share"),
+        "XDG_CACHE_HOME": str(home / ".cache"),
+        "XDG_STATE_HOME": str(home / ".local/state"),
+        "NO_PROXY": "127.0.0.1,localhost",
+        "no_proxy": "127.0.0.1,localhost",
+        "OPENCODE_DISABLE_AUTOUPDATE": "1",
+        "OPENCODE_DISABLE_MODELS_FETCH": "1",
+        "OPENCODE_DISABLE_LSP_DOWNLOAD": "1",
+        "OPENCODE_DISABLE_EXTERNAL_SKILLS": "1",
+    })
+    return env
+
+
+def write_opencode_workspace(root: Path, port: int, context: int) -> Path:
+    workspace = root / "workspace"
+    workspace.mkdir()
+    shutil.copyfile(FIXTURE_PATH, workspace / FIXTURE_NAME)
+    (workspace / "opencode.json").write_text(json.dumps({
+        "$schema": "https://opencode.ai/config.json",
+        "provider": {
+            "llama.cpp": {
+                "npm": "@ai-sdk/openai-compatible",
+                "name": "llama-server local",
+                "options": {"baseURL": f"http://127.0.0.1:{port}/v1"},
+                "models": {
+                    "local-smoke-model": {
+                        "name": "Local smoke model",
+                        "limit": {"context": context, "output": 1024},
+                    }
+                },
+            }
+        },
+        "model": "llama.cpp/local-smoke-model",
+        "small_model": "llama.cpp/local-smoke-model",
+        "permission": {"*": "deny", "read": "allow", "external_directory": "deny"},
+    }, indent=2) + "\n", encoding="utf-8")
+    return workspace
+
+
+def run_opencode(opencode: Path, workspace: Path, env: dict[str, str], prompt: str, timeout: int = 1200) -> list[dict]:
+    command = [str(opencode), "run", "--pure", "--auto", "--format", "json",
+               "--model", "llama.cpp/local-smoke-model"]
+    if os.environ.get("MYAI_DEBUG"):
+        command.extend(("--print-logs", "--log-level", "DEBUG"))
+    command.append(prompt)
+    result = subprocess.run(
+        command,
+        cwd=workspace,
+        env={**env, "PWD": str(workspace)},
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+    )
+    if result.returncode != 0:
+        if os.environ.get("MYAI_DEBUG"):
+            print("OPENCODE_STDOUT=" + result.stdout[-4000:], file=sys.stderr)
+            print("OPENCODE_STDERR=" + result.stderr[-4000:], file=sys.stderr)
+        raise RuntimeError(f"OpenCode run failed (exit {result.returncode})")
+    events = []
+    for line in result.stdout.splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            events.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    if any(event.get("type") == "error" for event in events):
+        raise RuntimeError("OpenCode emitted an error event")
+    return events
+
+
+def opencode_text(events: list[dict]) -> str:
+    parts = []
+    for event in events:
+        if event.get("type") == "text":
+            text = (event.get("part") or {}).get("text") or ""
+            if text:
+                parts.append(text)
+    return "".join(parts)
+
+
+def normalized(text: str) -> str:
+    return " ".join(text.strip().split())
+
+
 def main(session: Path) -> int:
+    manifest_path = Path(__file__).resolve().parents[1] / "packaging/manifest.json"
+    manifest = json.loads(manifest_path.read_text())
     parser = argparse.ArgumentParser()
-    manifest = json.loads((Path(__file__).resolve().parents[1] / "packaging/manifest.json").read_text())
     parser.add_argument("--target", required=True, choices=manifest["llama_cpp"]["artifacts"])
-    parser.add_argument("--available-models", default="smoke", choices=("smoke",))
+    parser.add_argument("--available-models", default="ornith-9b-q4", help="Comma-separated packaged model profiles")
+    parser.add_argument("--model-cache", default=os.environ.get("MYAI_MODEL_CACHE", ""))
+    parser.add_argument("--offline-archives", nargs=2, type=Path, metavar=("LLAMA", "OPENCODE"),
+                        help="Use local archives and require a cached model; never download")
+    parser.add_argument("--ngl", type=int, default=0)
     args = parser.parse_args()
+    available_models = {name for name in args.available_models.split(",") if name}
+    unknown = available_models - set(manifest["models"])
+    if unknown:
+        raise ValueError(f"Unknown model profiles: {sorted(unknown)}")
     llama = manifest["llama_cpp"]["artifacts"][args.target]
     hardware = report(".")
     hardware_json = json.dumps(hardware, indent=2)
@@ -133,10 +244,17 @@ def main(session: Path) -> int:
             output.write("```json\n")
             output.write(hardware_json)
             output.write("\n```\n\n")
-    model_name = select_model(hardware, manifest["models"], {args.available_models})
+    profiles = manifest["models"]
+    if args.ngl == 0:
+        profiles = {name: dict(p, min_vram_gb=0, min_dram_gb=p["cpu_min_dram_gb"])
+                    for name, p in profiles.items()}
+    model_name = select_model(hardware, profiles, available_models)
+    if summary:
+        with open(summary, "a", encoding="utf-8") as output:
+            print(f"## Smoke checks: `{model_name}`\n", file=output)
     gguf = manifest["models"][model_name]
     (session / "selection.json").write_text(json.dumps({
-        "available_models": [args.available_models],
+        "available_models": sorted(available_models),
         "selected_model": model_name,
         "filename": gguf["filename"],
     }, indent=2) + "\n", encoding="utf-8")
@@ -150,66 +268,154 @@ def main(session: Path) -> int:
     with tempfile.TemporaryDirectory(prefix="myai-real-smoke-") as temporary:
         root = Path(temporary)
         llama_archive = root / llama["filename"]
-        model = root / gguf["filename"]
         llama_root = root / "llama"
+        cached = Path(args.model_cache) / gguf["filename"] if args.model_cache else None
+        model = cached.resolve() if cached and cached.is_file() else root / gguf["filename"]
+
         def event(status):
             with (session / "launcher.log").open("a", encoding="utf-8") as output:
                 print(status, file=output)
             print(status, flush=True)
+            if summary and (status.endswith("_ok") or status.startswith("context_tokens=")):
+                with open(summary, "a", encoding="utf-8") as output:
+                    print(f"- `{status}`", file=output)
 
-        event("llama_download")
-        download(llama["url"], llama_archive)
+        archive = root / cli["filename"]
+        if args.offline_archives:
+            llama_archive, archive = args.offline_archives
+            if not model.is_file():
+                raise RuntimeError("Offline model missing")
+        else:
+            event("llama_download")
+            download(llama["url"], llama_archive)
         verify(llama_archive, llama["sha256"])
         extract(llama_archive, llama_root)
         server = find_binary(llama_root, "llama-server")
 
-        event("model_download")
-        download(f"https://huggingface.co/{gguf['repository']}/resolve/{gguf['revision']}/{model.name}", model)
+        event("model_check")
+        if not args.offline_archives and not model.exists():
+            event("model_download")
+            download(f"https://huggingface.co/{gguf['repository']}/resolve/{gguf['revision']}/{model.name}", model)
         verify(model, gguf["sha256"])
 
         event("server_start")
         port = free_port()
+        env = opencode_environment(root)
+        server_log = root / "llama-server.log"
+        server_output = server_log.open("wb") if os.environ.get("MYAI_DEBUG") else subprocess.DEVNULL
         process = subprocess.Popen(
-            [str(server), "-m", str(model), "--alias", "local-smoke-model", "-c", "2048",
-             "-ngl", "0", "--host", "127.0.0.1", "--port", str(port)],
-            cwd=server.parent, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            [str(server), "-m", str(model), "--alias", "local-smoke-model", "-c", "0", "-np", "1",
+             "-ngl", str(args.ngl), "--host", "127.0.0.1", "--port", str(port)],
+            cwd=server.parent, env=env, stdout=server_output, stderr=subprocess.STDOUT,
         )
         try:
             base_url = f"http://127.0.0.1:{port}"
             wait_until_ready(base_url, process)
             event("server_ready")
+            # Use the effective per-slot context, not the total KV pool size.
+            context = request_json(f"{base_url}/props")["default_generation_settings"]["n_ctx"]
+            if type(context) is not int or context <= 0:
+                raise RuntimeError("Invalid llama-server context size")
+            event(f"context_tokens={context}")
+            perf = {
+                "model": model_name,
+                "context_tokens": context,
+                "llama_cpp_version": manifest["llama_cpp"]["version"],
+                "requests": [],
+            }
             response = request_json(
                 f"{base_url}/v1/chat/completions",
                 {
                     "model": "local-smoke-model",
                     "messages": [{"role": "user", "content": "Reply with a short greeting."}],
-                    "max_tokens": 32,
+                    "max_tokens": 256,
                     "temperature": 0,
                 },
-                timeout=30,
+                timeout=600,
             )
+            completion = response.get("choices", [{}])[0].get("message", {}).get("content") or ""
+            if not completion.strip():
+                raise RuntimeError("Empty completion")
+            usage = response.get("usage") or {}
+            perf["requests"].append({
+                "kind": "direct_api_warmup",
+                "latency_seconds": round(response.get("timings", {}).get("predicted_ms", 0) / 1000, 3),
+                "prompt_tokens": usage.get("prompt_tokens"),
+                "completion_tokens": usage.get("completion_tokens"),
+                "tokens_per_second": response.get("timings", {}).get("predicted_per_second"),
+            })
             choices = response.get("choices") or []
             content = ((choices[0].get("message") or {}).get("content") if choices else "") or ""
             if not content.strip():
                 raise RuntimeError("Empty completion")
             event("completion_ok")
+
+            event("opencode_check")
+            if not args.offline_archives:
+                download(f"https://github.com/anomalyco/opencode/releases/download/v{version}/{archive.name}", archive)
+            verify(archive, cli["sha256"])
+            extract(archive, root / "cli")
+            opencode = find_binary(root / "cli", "opencode")
+            actual = subprocess.check_output([str(opencode), "--version"], cwd=root, env=env, timeout=30,
+                                             stderr=subprocess.DEVNULL, text=True).strip()
+            if actual != version:
+                raise RuntimeError("OpenCode version mismatch")
+            event("opencode_version_ok")
+
+            workspace = write_opencode_workspace(root, port, context)
+            try:
+                message_events = run_opencode(
+                    opencode, workspace, env,
+                    "Reply with exactly the word BANANA and nothing else.",
+                )
+            except Exception:
+                if os.environ.get("MYAI_DEBUG"):
+                    print("LLAMA_SERVER_LOG=" + server_log.read_text(errors="replace")[-12000:], file=sys.stderr)
+                raise
+            message_text = normalized(opencode_text(message_events))
+            if not message_text:
+                raise RuntimeError("Empty OpenCode response")
+            if os.environ.get("MYAI_DEBUG"):
+                print(f"message_text={message_text!r}", file=sys.stderr)
+            if message_text != "BANANA":
+                raise RuntimeError("OpenCode message response mismatch")
+            event("opencode_message_ok")
+
+            tool_events = run_opencode(
+                opencode, workspace, env,
+                f"Use the read tool to read {FIXTURE_NAME} in the current directory. "
+                "Then reply with exactly the file content and nothing else.",
+            )
+            tool_parts = [
+                event.get("part") or {}
+                for event in tool_events
+                if event.get("type") == "tool_use"
+            ]
+            read_parts = [part for part in tool_parts if part.get("tool") == "read"]
+            if os.environ.get("MYAI_DEBUG"):
+                print("tool_parts=" + repr([(p.get("tool"), (p.get("state") or {}).get("status")) for p in tool_parts]), file=sys.stderr)
+            if not any((part.get("state") or {}).get("status") == "completed" for part in read_parts):
+                raise RuntimeError("OpenCode read tool was not executed")
+            tool_output = "\n".join(
+                str((part.get("state") or {}).get("output") or "") for part in read_parts
+            )
+            if normalized(FIXTURE_CONTENT) not in normalized(tool_output):
+                raise RuntimeError("OpenCode read tool output mismatch")
+            reply = normalized(opencode_text(tool_events))
+            if os.environ.get("MYAI_DEBUG"):
+                print(f"reply={reply!r}", file=sys.stderr)
+            if reply != normalized(FIXTURE_CONTENT):
+                raise RuntimeError("OpenCode final reply mismatch")
+            (session / "performance.json").write_text(json.dumps(perf, indent=2) + "\n", encoding="utf-8")
+            event("opencode_tool_ok")
         finally:
             stop(process)
             event(f"server_exit={process.returncode}")
+            if server_output != subprocess.DEVNULL:
+                server_output.close()
 
         if process.poll() is None:
             raise RuntimeError("llama-server was not cleaned up")
-        event("opencode_check")
-        archive = root / cli["filename"]
-        download(f"https://github.com/anomalyco/opencode/releases/download/v{version}/{archive.name}", archive)
-        verify(archive, cli["sha256"])
-        extract(archive, root / "cli")
-        opencode = find_binary(root / "cli", "opencode")
-        actual = subprocess.check_output([str(opencode), "--version"], cwd=root, timeout=30,
-                                         stderr=subprocess.DEVNULL, text=True).strip()
-        if actual != version:
-            raise RuntimeError("OpenCode version mismatch")
-        event("opencode_version_ok")
     return 0
 
 
@@ -222,6 +428,8 @@ def run() -> int:
         return main(session)
     except Exception as error:
         code = "TIMEOUT" if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)) else "SMOKE_FAILED"
+        if os.environ.get("MYAI_DEBUG"):
+            print(f"error={type(error).__name__}: {error}", file=sys.stderr)
         print(code, file=sys.stderr)
         try:
             (session / "error.json").write_text(json.dumps({"code": code}), encoding="utf-8")

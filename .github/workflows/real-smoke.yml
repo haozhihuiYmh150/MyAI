@@ -11,23 +11,27 @@ permissions:
 
 jobs:
   llama:
-    name: llama.cpp on ${{ matrix.os }}
+    name: llama.cpp + OpenCode 9B agent test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 60
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - os: ubuntu-24.04
             target: ubuntu-x64
-          # macOS and Windows are validated separately before re-enabling them here.
+          - os: macos-15
+            target: macos-arm64
+          - os: windows-2025
+            target: windows-x64-cpu
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run real model smoke test
-        run: python tests/real_smoke.py --target ${{ matrix.target }} --available-models smoke
+      - name: Check 9B inference and OpenCode read tool
+        run: python tests/real_smoke.py --target ${{ matrix.target }} --available-models ornith-9b-q4 --ngl 0
       - name: Upload diagnostic session
         if: always()
         uses: actions/upload-artifact@v4

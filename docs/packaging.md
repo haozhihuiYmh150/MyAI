@@ -13,7 +13,7 @@ My AI separates **package production** from **offline runtime**.
 
 The final user must not need Python, Node.js, Git, CMake, CUDA Toolkit or an internet connection.
 
-The packaging machine must not choose a model based on its own hardware. It assembles the model profiles declared for the package. The launcher on the target computer probes that computer and selects only from models physically present in the package. GitHub Actions uses its runner as a simulated target and explicitly limits the smoke job to the small smoke model.
+The packaging machine must not choose a model based on its own hardware. It assembles the single 9B Q4 model declared for the package. The launcher on the target computer probes that computer and checks whether the packaged model fits. GitHub Actions runs the real 9B agent test on CPU on Linux, macOS, and Windows.
 
 ## Planned Repository Layout
 
