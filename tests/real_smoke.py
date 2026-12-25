@@ -20,7 +20,7 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "launcher"))
-from hardware import report, select_model
+from hardware import report, runtime_limits, select_model
 
 FIXTURE_NAME = "notes-4f7c.txt"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / FIXTURE_NAME
@@ -73,6 +73,15 @@ def find_binary(root: Path, name: str) -> Path:
     if os.name != "nt":
         binary.chmod(binary.stat().st_mode | 0o111)
     return binary
+
+
+def cudart_library_dirs(root: Path) -> list[Path]:
+    dirs = {
+        path.parent
+        for path in root.rglob("*")
+        if path.is_file() and (path.name.startswith("libcudart.so") or path.name.lower().startswith("cudart64_"))
+    }
+    return sorted(dirs)
 
 
 def free_port() -> int:
@@ -226,13 +235,15 @@ def main(session: Path) -> int:
     parser.add_argument("--model-cache", default=os.environ.get("MYAI_MODEL_CACHE", ""))
     parser.add_argument("--offline-archives", nargs=2, type=Path, metavar=("LLAMA", "OPENCODE"),
                         help="Use local archives and require a cached model; never download")
-    parser.add_argument("--ngl", type=int, default=0)
+    parser.add_argument("--ngl", type=int, default=None)
     args = parser.parse_args()
     available_models = {name for name in args.available_models.split(",") if name}
     unknown = available_models - set(manifest["models"])
     if unknown:
         raise ValueError(f"Unknown model profiles: {sorted(unknown)}")
     llama = manifest["llama_cpp"]["artifacts"][args.target]
+    cli_target = ("ubuntu-x64" if args.target.startswith("ubuntu") else
+                  "windows-x64-cpu" if args.target.startswith("windows") else args.target)
     hardware = report(".")
     hardware_json = json.dumps(hardware, indent=2)
     (session / "hardware.json").write_text(hardware_json + "\n", encoding="utf-8")
@@ -244,8 +255,9 @@ def main(session: Path) -> int:
             output.write("```json\n")
             output.write(hardware_json)
             output.write("\n```\n\n")
+    cpu_mode = args.ngl == 0 or (args.ngl is None and "cuda" not in args.target)
     profiles = manifest["models"]
-    if args.ngl == 0:
+    if cpu_mode:
         profiles = {name: dict(p, min_vram_gb=0, min_dram_gb=p["cpu_min_dram_gb"])
                     for name, p in profiles.items()}
     model_name = select_model(hardware, profiles, available_models)
@@ -253,16 +265,20 @@ def main(session: Path) -> int:
         with open(summary, "a", encoding="utf-8") as output:
             print(f"## Smoke checks: `{model_name}`\n", file=output)
     gguf = manifest["models"][model_name]
+    limits = runtime_limits(hardware, gguf)
+    ngl = (0 if cpu_mode else limits["gpu_layers"]) if args.ngl is None else args.ngl
     (session / "selection.json").write_text(json.dumps({
         "available_models": sorted(available_models),
         "selected_model": model_name,
         "filename": gguf["filename"],
+        "runtime_limits": limits,
+        "gpu_layers": ngl,
     }, indent=2) + "\n", encoding="utf-8")
     (session / "versions.json").write_text(json.dumps({
         "llama_cpp": manifest["llama_cpp"]["version"],
         "opencode": manifest["opencode"]["version"],
     }, indent=2) + "\n", encoding="utf-8")
-    cli = manifest["opencode"]["artifacts"][args.target]
+    cli = manifest["opencode"]["artifacts"][cli_target]
     version = manifest["opencode"]["version"]
 
     with tempfile.TemporaryDirectory(prefix="myai-real-smoke-") as temporary:
@@ -290,6 +306,16 @@ def main(session: Path) -> int:
             download(llama["url"], llama_archive)
         verify(llama_archive, llama["sha256"])
         extract(llama_archive, llama_root)
+        if llama.get("cudart"):
+            cudart = llama["cudart"]
+            cudart_archive = root / cudart["filename"]
+            if args.offline_archives:
+                cudart_archive = Path(args.offline_archives[0]).with_name(cudart["filename"])
+            else:
+                event("cudart_download")
+                download(cudart["url"], cudart_archive)
+            verify(cudart_archive, cudart["sha256"])
+            extract(cudart_archive, llama_root)
         server = find_binary(llama_root, "llama-server")
 
         event("model_check")
@@ -301,11 +327,18 @@ def main(session: Path) -> int:
         event("server_start")
         port = free_port()
         env = opencode_environment(root)
+        if ngl != 0 and limits["gpu_index"] is not None:
+            env["CUDA_VISIBLE_DEVICES"] = str(limits["gpu_index"])
+        if llama.get("cudart"):
+            cudart_dirs = cudart_library_dirs(llama_root)
+            if cudart_dirs:
+                key = "PATH" if os.name == "nt" else "LD_LIBRARY_PATH"
+                env[key] = os.pathsep.join([*(str(d) for d in cudart_dirs), env.get(key, "")]).strip(os.pathsep)
         server_log = root / "llama-server.log"
         server_output = server_log.open("wb") if os.environ.get("MYAI_DEBUG") else subprocess.DEVNULL
         process = subprocess.Popen(
             [str(server), "-m", str(model), "--alias", "local-smoke-model", "-c", "0", "-np", "1",
-             "-ngl", str(args.ngl), "--host", "127.0.0.1", "--port", str(port)],
+             "-ngl", str(ngl), "-t", str(limits["threads"]), "--host", "127.0.0.1", "--port", str(port)],
             cwd=server.parent, env=env, stdout=server_output, stderr=subprocess.STDOUT,
         )
         try:

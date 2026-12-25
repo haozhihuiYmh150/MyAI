@@ -8,7 +8,7 @@
       "size": 5629108704,
       "min_dram_gb": 16,
       "cpu_min_dram_gb": 7,
-      "min_vram_gb": 8,
+      "min_vram_gb": 16,
       "min_free_disk_gb": 8
     }
   },
@@ -20,6 +20,17 @@
         "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11418/llama-b11418-bin-ubuntu-x64.tar.gz",
         "sha256": "828f21de3c50f47bf7af0a667f535a486360000fc2f592de40936f1278c1e6d4"
       },
+      "ubuntu-x64-cuda-12.8": {
+        "filename": "llama-b11418-bin-ubuntu-cuda-12.8-x64.tar.gz",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11418/llama-b11418-bin-ubuntu-cuda-12.8-x64.tar.gz",
+        "sha256": "daddebf5602ce3fbdfc8744200a7f81a7ead5b33278cb5065fc2df1a8013a86e",
+        "cudart": {
+          "filename": "cudart-llama-b11418-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11418/cudart-llama-b11418-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "sha256": "a6c268ec2ec3d829082cca6b28d33404abf3b74f3e371bc3e5c613c14754282c"
+        },
+        "min_glibc": "2.38"
+      },
       "macos-arm64": {
         "filename": "llama-b11418-bin-macos-arm64.tar.gz",
         "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11418/llama-b11418-bin-macos-arm64.tar.gz",
@@ -29,6 +40,16 @@
         "filename": "llama-b11418-bin-win-cpu-x64.zip",
         "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11418/llama-b11418-bin-win-cpu-x64.zip",
         "sha256": "19e10fed024c3c173e67141dcaf8fd595264d6e626d7b11f959a79df96a1fe03"
+      },
+      "windows-x64-cuda-12.4": {
+        "filename": "llama-b11418-bin-win-cuda-12.4-x64.zip",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11418/llama-b11418-bin-win-cuda-12.4-x64.zip",
+        "sha256": "fc6df285aaeabb0d70ed87cad763d0bae0c1d1242bcc9f8dec1f4caf09f84de0",
+        "cudart": {
+          "filename": "cudart-llama-bin-win-cuda-12.4-x64.zip",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11418/cudart-llama-bin-win-cuda-12.4-x64.zip",
+          "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"
+        }
       }
     }
   },

@@ -100,6 +100,15 @@ The first package uses one fixed model. There is no model downloader or model se
 - A release must identify the exact source commit, dependency versions and model revision.
 - A package update must not silently replace the model or runtime.
 
+## Runtime Resource Budget
+
+The launcher probes CPU, available DRAM and GPU memory before starting llama.cpp. It reserves headroom instead of letting llama.cpp consume every resource:
+
+- CPU threads are capped at half the logical cores and at most 16.
+- The RAM budget is at most 75% of available memory and leaves at least 2 GB free.
+- A single NVIDIA GPU with the most free VRAM is selected when it meets the model minimum; `CUDA_VISIBLE_DEVICES` restricts llama.cpp to that GPU.
+- The Linux CUDA 12.8 and Windows CUDA 12.4 llama.cpp assets include separately pinned `cudart` archives and SHA256 values in `packaging/manifest.json`. The Linux CUDA build requires glibc 2.38+; older systems automatically fall back to the CPU runtime.
+
 ## Current Status
 
 The repository currently contains the documentation and directory skeleton only. The following are intentionally not implemented yet:

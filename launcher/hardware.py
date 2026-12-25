@@ -160,3 +160,24 @@ def select_model(report_data: dict, models: dict, available_names: set[str]) -> 
     if not candidates:
         raise RuntimeError("no model fits current DRAM, GPU and free-disk constraints")
     return max(candidates)[1]
+
+def runtime_limits(report_data: dict, model: dict) -> dict:
+    """Reserve headroom instead of letting llama.cpp claim the whole machine."""
+    logical = max(1, int(report_data.get("cpu", {}).get("logical_cores") or 1))
+    threads = max(1, min(16, logical // 2))
+    available_ram = float(report_data.get("dram_available_gb") or 0)
+    ram_budget = max(0.0, min(available_ram * 0.75, available_ram - 2.0))
+    candidates = []
+    for index, gpu in enumerate(report_data.get("gpu", [])):
+        free = gpu.get("free_vram_gb")
+        if isinstance(free, (int, float)):
+            candidates.append((float(free), index))
+    best = max(candidates, default=None)
+    use_gpu = bool(best and best[0] >= float(model.get("min_vram_gb", 0)))
+    return {
+        "threads": threads,
+        "ram_budget_gb": round(ram_budget, 2),
+        "gpu_index": best[1] if use_gpu else None,
+        "gpu_layers": -1 if use_gpu else 0,
+        "free_vram_gb": round(best[0], 2) if best else 0,
+    }
