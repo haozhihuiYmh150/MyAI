@@ -3,8 +3,12 @@
 /models/*
 !/models/.gitkeep
 *.gguf
+/packaging/cache/
+/cache/
 /config/opencode.json
 /logs/
 /dist/
+__pycache__/
+*.pyc
 .DS_Store
 Thumbs.db

@@ -56,7 +56,35 @@ My AI Launcher
 
 ## 仓库结构
 
-`launcher/` 按平台存放启动脚本，`config/` 存放配置模板，`docs/` 存放调研和模型评测记录。`runtime/` 和 `models/` 仅保留目录，打包时放入运行时和单个模型，不将二进制和权重提交到 Git。
+仓库只维护源码、脚本、配置模板和文档，不提交运行时二进制或模型权重。
+
+```text
+MyAI/
+  docs/                 # 调研、模型评测和打包设计
+  launcher/             # 最终用户使用的跨平台启动脚本
+  packaging/            # 开发者使用的联网制作工具
+  config/               # 配置模板
+  tests/                # 本地和离线 smoke test
+  README.md
+```
+
+`packaging/` 负责把 OpenCode、llama.cpp、ripgrep 和固定模型组装成最终成品；`dist/` 和 `runtime/` 属于构建输出，不进入 Git。
+
+## 制作与发布
+
+开发者在有网络的环境制作完整离线包，普通用户只接触最终成品：
+
+```text
+Git 仓库 + packaging/
+          ↓
+下载、校验、组装、测试
+          ↓
+dist/MyAI-Windows-x64/
+          ├── 直接复制到 U 盘
+          └── 压缩后上传网盘/GitHub Release
+```
+
+详细设计见 [docs/packaging.md](docs/packaging.md)。当前构建工具尚未实现。
 
 ## 发布包形态
 
@@ -84,14 +112,15 @@ U 盘格式建议 exFAT 或 NTFS。运行时优先复制到本地用户目录，
 
 ## 运行流程
 
-1. 用户从 GitHub Release 或网盘下载完整离线包到 U 盘。
-2. 将完整目录复制到目标电脑，双击对应平台的启动脚本。
-3. 启动器检查文件校验和，必要时复制到本地运行目录。
-4. 启动器检测 GPU/显存；选择打包的 CUDA/Vulkan/CPU 后端。
-5. 启动 `llama-server`，只监听 `127.0.0.1`。
-6. 健康检查通过后，自动写入本地模型 provider 配置。
-7. 启动 OpenCode Desktop。
-8. 用户退出时关闭 llama-server 和子进程。
+1. 开发者在联网环境制作完整离线包，并上传 GitHub Release 或网盘。
+2. 用户下载完整离线包到 U 盘。
+3. 将完整目录复制到目标电脑，双击对应平台的启动脚本。
+4. 启动器检查文件校验和，必要时复制到本地运行目录。
+5. 启动器检测 GPU/显存；选择打包的 CUDA/Vulkan/CPU 后端。
+6. 启动 `llama-server`，只监听 `127.0.0.1`。
+7. 健康检查通过后，自动写入本地模型 provider 配置。
+8. 启动 OpenCode Desktop。
+9. 用户退出时关闭 llama-server 和子进程。
 
 ## 首版范围
 
@@ -155,11 +184,14 @@ Agent 可以执行 Shell 和修改文件，必须默认保守：
 ### M0 文档与仓库
 
 - 产品定位、调研报告、基础目录结构
+- 制作环境和运行环境分离
+- `docs/packaging.md` 记录离线包制作和分发方案
 - 许可证和第三方依赖清单
 
 ### M1 Windows 离线 MVP
 
-- 启动器：复制、检测、启动 llama-server、启动 OpenCode Desktop、退出清理
+- 本地 packaging builder：下载、校验、组装完整离线包
+- Windows 启动器：检测、启动 llama-server、启动 OpenCode Desktop、退出清理
 - 单模型离线包
 - 断网虚拟机 smoke test
 - 发布包 SHA256 和基础使用说明
