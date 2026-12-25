@@ -1,0 +1,10 @@
+/runtime/*/*
+!/runtime/*/.gitkeep
+/models/*
+!/models/.gitkeep
+*.gguf
+/config/opencode.json
+/logs/
+/dist/
+.DS_Store
+Thumbs.db
