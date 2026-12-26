@@ -222,6 +222,31 @@ def opencode_text(events: list[dict]) -> str:
     return "".join(parts)
 
 
+
+
+def opencode_usage(events: list[dict]) -> dict:
+    totals = {
+        "steps": 0,
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "reasoning_tokens": 0,
+        "cache_read_tokens": 0,
+        "cache_write_tokens": 0,
+    }
+    for event in events:
+        if event.get("type") != "step_finish":
+            continue
+        tokens = (event.get("part") or {}).get("tokens") or {}
+        cache = tokens.get("cache") or {}
+        totals["steps"] += 1
+        totals["input_tokens"] += int(tokens.get("input") or 0)
+        totals["output_tokens"] += int(tokens.get("output") or 0)
+        totals["reasoning_tokens"] += int(tokens.get("reasoning") or 0)
+        totals["cache_read_tokens"] += int(cache.get("read") or 0)
+        totals["cache_write_tokens"] += int(cache.get("write") or 0)
+    return totals
+
+
 def normalized(text: str) -> str:
     return " ".join(text.strip().split())
 
@@ -296,7 +321,15 @@ def main(session: Path) -> int:
                 with open(summary, "a", encoding="utf-8") as output:
                     print(f"- `{status}`", file=output)
 
+        stage_timings = {}
+
+        def stage(name: str, started: float) -> None:
+            elapsed = time.perf_counter() - started
+            stage_timings[name] = round(elapsed, 3)
+            print(f"timing_{name}={elapsed:.3f}s", flush=True)
+
         archive = root / cli["filename"]
+        stage_started = time.perf_counter()
         if args.offline_archives:
             llama_archive, archive = args.offline_archives
             if not model.is_file():
@@ -317,14 +350,18 @@ def main(session: Path) -> int:
             verify(cudart_archive, cudart["sha256"])
             extract(cudart_archive, llama_root)
         server = find_binary(llama_root, "llama-server")
+        stage("llama_prepare", stage_started)
 
+        stage_started = time.perf_counter()
         event("model_check")
         if not args.offline_archives and not model.exists():
             event("model_download")
             download(f"https://huggingface.co/{gguf['repository']}/resolve/{gguf['revision']}/{model.name}", model)
         verify(model, gguf["sha256"])
+        stage("model_prepare", stage_started)
 
         event("server_start")
+        stage_started = time.perf_counter()
         port = free_port()
         env = opencode_environment(root)
         if ngl != 0 and limits["gpu_index"] is not None:
@@ -344,6 +381,7 @@ def main(session: Path) -> int:
         try:
             base_url = f"http://127.0.0.1:{port}"
             wait_until_ready(base_url, process)
+            stage("llama_server_ready", stage_started)
             event("server_ready")
             # Use the effective per-slot context, not the total KV pool size.
             context = request_json(f"{base_url}/props")["default_generation_settings"]["n_ctx"]
@@ -354,8 +392,10 @@ def main(session: Path) -> int:
                 "model": model_name,
                 "context_tokens": context,
                 "llama_cpp_version": manifest["llama_cpp"]["version"],
+                "stage_timings": stage_timings,
                 "requests": [],
             }
+            stage_started = time.perf_counter()
             response = request_json(
                 f"{base_url}/v1/chat/completions",
                 {
@@ -366,17 +406,32 @@ def main(session: Path) -> int:
                 },
                 timeout=600,
             )
+            direct_wall = time.perf_counter() - stage_started
+            stage("direct_api_warmup", stage_started)
             completion = response.get("choices", [{}])[0].get("message", {}).get("content") or ""
             if not completion.strip():
                 raise RuntimeError("Empty completion")
             usage = response.get("usage") or {}
-            perf["requests"].append({
+            api_timings = response.get("timings") or {}
+            direct_perf = {
                 "kind": "direct_api_warmup",
-                "latency_seconds": round(response.get("timings", {}).get("predicted_ms", 0) / 1000, 3),
+                "wall_seconds": round(direct_wall, 3),
                 "prompt_tokens": usage.get("prompt_tokens"),
                 "completion_tokens": usage.get("completion_tokens"),
-                "tokens_per_second": response.get("timings", {}).get("predicted_per_second"),
-            })
+                "prompt_tokens_per_second": api_timings.get("prompt_per_second"),
+                "decode_tokens_per_second": api_timings.get("predicted_per_second"),
+                "prompt_ms": api_timings.get("prompt_ms"),
+                "decode_ms": api_timings.get("predicted_ms"),
+            }
+            perf["requests"].append(direct_perf)
+            print(
+                "direct_api_perf: "
+                f"wall_s={direct_wall:.3f} prompt_tokens={direct_perf['prompt_tokens']} "
+                f"completion_tokens={direct_perf['completion_tokens']} "
+                f"prompt_tokens_per_second={direct_perf['prompt_tokens_per_second']} "
+                f"decode_tokens_per_second={direct_perf['decode_tokens_per_second']}",
+                flush=True,
+            )
             choices = response.get("choices") or []
             content = ((choices[0].get("message") or {}).get("content") if choices else "") or ""
             if not content.strip():
@@ -384,6 +439,7 @@ def main(session: Path) -> int:
             event("completion_ok")
 
             event("opencode_check")
+            stage_started = time.perf_counter()
             if not args.offline_archives:
                 download(f"https://github.com/anomalyco/opencode/releases/download/v{version}/{archive.name}", archive)
             verify(archive, cli["sha256"])
@@ -393,9 +449,11 @@ def main(session: Path) -> int:
                                              stderr=subprocess.DEVNULL, text=True).strip()
             if actual != version:
                 raise RuntimeError("OpenCode version mismatch")
+            stage("opencode_prepare", stage_started)
             event("opencode_version_ok")
 
             workspace = write_opencode_workspace(root, port, context)
+            stage_started = time.perf_counter()
             try:
                 message_events = run_opencode(
                     opencode, workspace, env,
@@ -405,6 +463,25 @@ def main(session: Path) -> int:
                 if os.environ.get("MYAI_DEBUG"):
                     print("LLAMA_SERVER_LOG=" + server_log.read_text(errors="replace")[-12000:], file=sys.stderr)
                 raise
+            message_wall = time.perf_counter() - stage_started
+            stage("opencode_message", stage_started)
+            message_usage = opencode_usage(message_events)
+            message_perf = {
+                "kind": "opencode_message",
+                "wall_seconds": round(message_wall, 3),
+                **message_usage,
+                "output_tokens_per_second": round(message_usage["output_tokens"] / message_wall, 3) if message_wall else None,
+            }
+            perf["requests"].append(message_perf)
+            print(
+                "opencode_message_perf: "
+                f"wall_s={message_wall:.3f} steps={message_usage['steps']} "
+                f"input_tokens={message_usage['input_tokens']} output_tokens={message_usage['output_tokens']} "
+                f"reasoning_tokens={message_usage['reasoning_tokens']} "
+                f"cache_read_tokens={message_usage['cache_read_tokens']} "
+                f"output_tokens_per_second={message_perf['output_tokens_per_second']}",
+                flush=True,
+            )
             message_text = normalized(opencode_text(message_events))
             if not message_text:
                 raise RuntimeError("Empty OpenCode response")
@@ -414,10 +491,30 @@ def main(session: Path) -> int:
                 raise RuntimeError("OpenCode message response mismatch")
             event("opencode_message_ok")
 
+            stage_started = time.perf_counter()
             tool_events = run_opencode(
                 opencode, workspace, env,
                 f"Use the read tool to read {FIXTURE_NAME} in the current directory. "
                 "Then reply with exactly the file content and nothing else.",
+            )
+            tool_wall = time.perf_counter() - stage_started
+            stage("opencode_tool", stage_started)
+            tool_usage = opencode_usage(tool_events)
+            tool_perf = {
+                "kind": "opencode_tool",
+                "wall_seconds": round(tool_wall, 3),
+                **tool_usage,
+                "output_tokens_per_second": round(tool_usage["output_tokens"] / tool_wall, 3) if tool_wall else None,
+            }
+            perf["requests"].append(tool_perf)
+            print(
+                "opencode_tool_perf: "
+                f"wall_s={tool_wall:.3f} steps={tool_usage['steps']} "
+                f"input_tokens={tool_usage['input_tokens']} output_tokens={tool_usage['output_tokens']} "
+                f"reasoning_tokens={tool_usage['reasoning_tokens']} "
+                f"cache_read_tokens={tool_usage['cache_read_tokens']} "
+                f"output_tokens_per_second={tool_perf['output_tokens_per_second']}",
+                flush=True,
             )
             tool_parts = [
                 event.get("part") or {}
@@ -439,6 +536,7 @@ def main(session: Path) -> int:
                 print(f"reply={reply!r}", file=sys.stderr)
             if reply != normalized(FIXTURE_CONTENT):
                 raise RuntimeError("OpenCode final reply mismatch")
+            perf["stage_timings"] = stage_timings
             (session / "performance.json").write_text(json.dumps(perf, indent=2) + "\n", encoding="utf-8")
             event("opencode_tool_ok")
         finally:

@@ -43,4 +43,5 @@ jobs:
             logs/**/versions.json
             logs/**/launcher.log
             logs/**/error.json
+            logs/**/performance.json
           if-no-files-found: ignore
