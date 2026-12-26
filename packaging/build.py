@@ -85,6 +85,9 @@ def write_runtime_env(path: Path, manifest: dict, target: str, model_name: str, 
         "MYAI_LLAMA_VERSION": manifest["llama_cpp"]["version"],
         "MYAI_OPENCODE_VERSION": manifest["opencode"]["version"],
     }
+    if model.get("spec_type"):
+        values["MYAI_SPEC_TYPE"] = model["spec_type"]
+        values["MYAI_SPEC_DRAFT_N_MAX"] = model.get("spec_draft_n_max", 3)
     path.write_text("".join(f"{key}={value}\n" for key, value in values.items()), encoding="utf-8")
 
 

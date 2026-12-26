@@ -37,6 +37,9 @@ def main() -> int:
     repo = Path(__file__).resolve().parents[1]
     manifest = json.loads((repo / "packaging/manifest.json").read_text())
     model_info = manifest["models"]["ornith-9b-q4"]
+    spec_args = []
+    if model_info.get("spec_type"):
+        spec_args = ["--spec-type", model_info["spec_type"], "--spec-draft-n-max", str(model_info.get("spec_draft_n_max", 3))]
     cache = Path(os.environ.get("MYAI_MODEL_CACHE", "/tmp/opencode/myai-models"))
     model = cache / model_info["filename"]
     if not model.is_file():
@@ -163,7 +166,7 @@ def main() -> int:
     server_output = server_log.open("wb")
     server = subprocess.Popen(
         [str(llama), "-m", str(model), "--alias", "myai-ornith-9b-q4", "-c", "0",
-         "-ngl", str(ngl), "-t", str(limits["threads"]),
+         "-ngl", str(ngl), "-t", str(limits["threads"]), *spec_args,
          "--host", "127.0.0.1", "--port", str(port), "-np", "1"],
         cwd=llama.parent, env=base_env, stdout=server_output, stderr=subprocess.STDOUT,
     )
@@ -190,7 +193,7 @@ def main() -> int:
         result = request_json(f"{base_url}/v1/chat/completions", {
             "model": "myai-ornith-9b-q4",
             "messages": [{"role": "user", "content": "Reply with exactly OK."}],
-            "max_tokens": 128,
+            "max_tokens": 1024,
             "temperature": 0,
         }, timeout=300)
         elapsed = time.perf_counter() - started

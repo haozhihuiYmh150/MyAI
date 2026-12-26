@@ -1,15 +1,17 @@
 {
   "models": {
     "ornith-9b-q4": {
-      "repository": "ornith-ai/Ornith-1.0-9B-GGUF",
-      "revision": "3296bc7a404871a72ac3f1903f561459c09b5c17",
-      "filename": "ornith-1.0-9b-Q4_K_M.gguf",
-      "sha256": "5720d1f671b4996481274fffe01868c3c36e87c135cc8538471cc7bd6087b106",
-      "size": 5629108704,
+      "repository": "protoLabsAI/Ornith-1.0-9B-MTP-GGUF",
+      "revision": "fd81c7a46bc3708e92826dec57a62af54a657ef0",
+      "filename": "Ornith-1.0-9B-MTP-Q4_K_M.gguf",
+      "sha256": "93c47a7e76c62706be71052cf2cc407c0e5ce7f6789263464f6b6bad8d55b297",
+      "size": 5780090240,
       "min_dram_gb": 16,
       "cpu_min_dram_gb": 7,
       "min_vram_gb": 16,
-      "min_free_disk_gb": 8
+      "min_free_disk_gb": 8,
+      "spec_type": "draft-mtp",
+      "spec_draft_n_max": 3
     }
   },
   "llama_cpp": {

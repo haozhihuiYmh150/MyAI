@@ -38,6 +38,8 @@ $ModelPath = Join-Path $Root (Join-Path "models" $ModelFile)
 $Alias = if ($EnvMap["MYAI_MODEL_ALIAS"]) { $EnvMap["MYAI_MODEL_ALIAS"] } else { "myai-ornith-9b-q4" }
 $MinDram = if ($EnvMap["MYAI_MIN_DRAM_GB"]) { [double]$EnvMap["MYAI_MIN_DRAM_GB"] } else { 16.0 }
 $MinVram = if ($EnvMap["MYAI_MIN_VRAM_GB"]) { [double]$EnvMap["MYAI_MIN_VRAM_GB"] } else { 16.0 }
+$SpecType = $EnvMap["MYAI_SPEC_TYPE"]
+$SpecDraftN = if ($EnvMap["MYAI_SPEC_DRAFT_N_MAX"]) { $EnvMap["MYAI_SPEC_DRAFT_N_MAX"] } else { "3" }
 
 $Llama = Find-One (Join-Path $Root "runtime\llama") "llama-server.exe"
 $Opencode = Find-One (Join-Path $Root "runtime\opencode") "opencode.exe"
@@ -117,7 +119,11 @@ $Port = if ($env:MYAI_PORT) { [int]$env:MYAI_PORT } else { Get-Random -Minimum 1
 $LlamaLog = Join-Path $Root "runtime\llama-server.log"
 $LlamaErr = Join-Path $Root "runtime\llama-server.err.log"
 Log "server_start"
-$Arguments = @("-m", $ModelPath, "--alias", $Alias, "-c", "0", "-np", "1", "-ngl", "$Ngl", "-t", "$Threads", "--host", "127.0.0.1", "--port", "$Port")
+$Arguments = @("-m", $ModelPath, "--alias", $Alias, "-c", "0", "-np", "1", "-ngl", "$Ngl", "-t", "$Threads")
+if ($SpecType) {
+    $Arguments += @("--spec-type", $SpecType, "--spec-draft-n-max", "$SpecDraftN")
+}
+$Arguments += @("--host", "127.0.0.1", "--port", "$Port")
 $Process = Start-Process -FilePath $Llama.FullName -ArgumentList $Arguments -PassThru -WindowStyle Hidden -RedirectStandardOutput $LlamaLog -RedirectStandardError $LlamaErr
 $ExitCode = 0
 try {

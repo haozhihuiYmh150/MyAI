@@ -18,6 +18,8 @@ MODEL="$ROOT/models/$MYAI_MODEL_FILENAME"
 ALIAS="${MYAI_MODEL_ALIAS:-myai-ornith-9b-q4}"
 MIN_DRAM="${MYAI_MIN_DRAM_GB:-16}"
 MIN_VRAM="${MYAI_MIN_VRAM_GB:-16}"
+SPEC_TYPE="${MYAI_SPEC_TYPE:-}"
+SPEC_N="${MYAI_SPEC_DRAFT_N_MAX:-3}"
 
 find_one() { find "$1" -type f -name "$2" -print -quit 2>/dev/null; }
 LLAMA="$(find_one "$ROOT/runtime/llama" llama-server)"
@@ -93,7 +95,12 @@ EOF
 PORT="${MYAI_PORT:-$(( 18000 + (RANDOM % 1000) ))}"
 log "server_start"
 LLAMA_LOG="$ROOT/runtime/llama-server.log"
-"$LLAMA" -m "$MODEL" --alias "$ALIAS" -c 0 -np 1 -ngl "$NGL" -t "$THREADS" --host 127.0.0.1 --port "$PORT" >"$LLAMA_LOG" 2>&1 &
+LLAMA_CMD=("$LLAMA" -m "$MODEL" --alias "$ALIAS" -c 0 -np 1 -ngl "$NGL" -t "$THREADS")
+if [ -n "$SPEC_TYPE" ]; then
+  LLAMA_CMD+=(--spec-type "$SPEC_TYPE" --spec-draft-n-max "$SPEC_N")
+fi
+LLAMA_CMD+=(--host 127.0.0.1 --port "$PORT")
+"${LLAMA_CMD[@]}" >"$LLAMA_LOG" 2>&1 &
 LLAMA_PID=$!
 cleanup() {
   if [ -n "${LLAMA_PID:-}" ]; then

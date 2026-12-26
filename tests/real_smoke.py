@@ -291,6 +291,9 @@ def main(session: Path) -> int:
         with open(summary, "a", encoding="utf-8") as output:
             print(f"## Smoke checks: `{model_name}`\n", file=output)
     gguf = manifest["models"][model_name]
+    spec_args = []
+    if gguf.get("spec_type"):
+        spec_args = ["--spec-type", gguf["spec_type"], "--spec-draft-n-max", str(gguf.get("spec_draft_n_max", 3))]
     limits = runtime_limits(hardware, gguf)
     ngl = (0 if cpu_mode else limits["gpu_layers"]) if args.ngl is None else args.ngl
     (session / "selection.json").write_text(json.dumps({
@@ -300,6 +303,7 @@ def main(session: Path) -> int:
         "runtime_limits": limits,
         "gpu_layers": ngl,
         "kv_cache_type": args.kv_cache_type,
+        "spec_type": gguf.get("spec_type"),
     }, indent=2) + "\n", encoding="utf-8")
     (session / "versions.json").write_text(json.dumps({
         "llama_cpp": manifest["llama_cpp"]["version"],
@@ -378,7 +382,7 @@ def main(session: Path) -> int:
         kv_args = [] if args.kv_cache_type == "f16" else ["-ctk", args.kv_cache_type, "-ctv", args.kv_cache_type]
         process = subprocess.Popen(
             [str(server), "-m", str(model), "--alias", "local-smoke-model", "-c", "0", "-np", "1",
-             "-ngl", str(ngl), "-t", str(limits["threads"]), *kv_args,
+             "-ngl", str(ngl), "-t", str(limits["threads"]), *kv_args, *spec_args,
              "--host", "127.0.0.1", "--port", str(port)],
             cwd=server.parent, env=env, stdout=server_output, stderr=subprocess.STDOUT,
         )
@@ -396,6 +400,7 @@ def main(session: Path) -> int:
                 "model": model_name,
                 "context_tokens": context,
                 "kv_cache_type": args.kv_cache_type,
+                "spec_type": gguf.get("spec_type"),
                 "llama_cpp_version": manifest["llama_cpp"]["version"],
                 "stage_timings": stage_timings,
                 "requests": [],
@@ -406,7 +411,7 @@ def main(session: Path) -> int:
                 {
                     "model": "local-smoke-model",
                     "messages": [{"role": "user", "content": "Reply with a short greeting."}],
-                    "max_tokens": 256,
+                    "max_tokens": 1024,
                     "temperature": 0,
                 },
                 timeout=600,
