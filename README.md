@@ -2,7 +2,7 @@
 
 > 开源、免费、完全离线、双击即用的本地 AI Agent 工作台。
 
-当前处于仓库初始化阶段，尚无可运行的离线包。以下为 v0.1 设计目标。
+当前已具备本地打包、zip 产出和 Linux CPU 离线启动脚本；以下为 v0.1 设计目标与当前状态。
 
 My AI 的目标是把本地大模型和 Agent 工具做成一个可复制、可离线交付的便携包：放到 U 盘或内网目录，复制到目标电脑后双击启动，不需要联网，不需要手敲命令。
 
@@ -84,7 +84,7 @@ dist/MyAI-Windows-x64/
           └── 压缩后上传网盘/GitHub Release
 ```
 
-详细设计见 [docs/packaging.md](docs/packaging.md)，日志约定见 [docs/logging.md](docs/logging.md)。当前构建工具尚未实现。
+详细设计见 [docs/packaging.md](docs/packaging.md)，日志约定见 [docs/logging.md](docs/logging.md)。
 
 ## 发布包形态
 

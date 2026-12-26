@@ -111,11 +111,15 @@ The launcher probes CPU, available DRAM and GPU memory before starting llama.cpp
 
 ## Current Status
 
-The repository currently contains the documentation and directory skeleton only. The following are intentionally not implemented yet:
+Implemented:
 
-- `packaging/build.py`
-- `packaging/download.py`
-- `packaging/verify.py`
-- Platform launcher scripts
-- A runnable OpenCode provider configuration
-- A committed runtime or model
+- `packaging/download.py`, `packaging/verify.py`, `packaging/build.py`
+- Linux/macOS shell launchers and Windows batch/PowerShell launchers
+- Offline package assembly, `SHA256SUMS`, and zip creation
+- Linux CPU package build, zip extraction, and one-click startup check
+
+Still pending:
+
+- Windows/macOS launcher runtime verification
+- CUDA runtime verification on a host with glibc 2.38+
+- ripgrep bundling and OpenCode Desktop GUI packaging
