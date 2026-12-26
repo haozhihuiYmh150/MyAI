@@ -261,6 +261,7 @@ def main(session: Path) -> int:
     parser.add_argument("--offline-archives", nargs=2, type=Path, metavar=("LLAMA", "OPENCODE"),
                         help="Use local archives and require a cached model; never download")
     parser.add_argument("--ngl", type=int, default=None)
+    parser.add_argument("--kv-cache-type", default="q8_0", choices=("f16", "q8_0", "q4_0"))
     args = parser.parse_args()
     available_models = {name for name in args.available_models.split(",") if name}
     unknown = available_models - set(manifest["models"])
@@ -298,6 +299,7 @@ def main(session: Path) -> int:
         "filename": gguf["filename"],
         "runtime_limits": limits,
         "gpu_layers": ngl,
+        "kv_cache_type": args.kv_cache_type,
     }, indent=2) + "\n", encoding="utf-8")
     (session / "versions.json").write_text(json.dumps({
         "llama_cpp": manifest["llama_cpp"]["version"],
@@ -373,9 +375,11 @@ def main(session: Path) -> int:
                 env[key] = os.pathsep.join([*(str(d) for d in cudart_dirs), env.get(key, "")]).strip(os.pathsep)
         server_log = root / "llama-server.log"
         server_output = server_log.open("wb") if os.environ.get("MYAI_DEBUG") else subprocess.DEVNULL
+        kv_args = [] if args.kv_cache_type == "f16" else ["-ctk", args.kv_cache_type, "-ctv", args.kv_cache_type]
         process = subprocess.Popen(
             [str(server), "-m", str(model), "--alias", "local-smoke-model", "-c", "0", "-np", "1",
-             "-ngl", str(ngl), "-t", str(limits["threads"]), "--host", "127.0.0.1", "--port", str(port)],
+             "-ngl", str(ngl), "-t", str(limits["threads"]), *kv_args,
+             "--host", "127.0.0.1", "--port", str(port)],
             cwd=server.parent, env=env, stdout=server_output, stderr=subprocess.STDOUT,
         )
         try:
@@ -391,6 +395,7 @@ def main(session: Path) -> int:
             perf = {
                 "model": model_name,
                 "context_tokens": context,
+                "kv_cache_type": args.kv_cache_type,
                 "llama_cpp_version": manifest["llama_cpp"]["version"],
                 "stage_timings": stage_timings,
                 "requests": [],
