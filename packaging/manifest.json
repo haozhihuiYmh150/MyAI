@@ -9,9 +9,7 @@
       "min_dram_gb": 16,
       "cpu_min_dram_gb": 7,
       "min_vram_gb": 16,
-      "min_free_disk_gb": 8,
-      "spec_type": "draft-mtp",
-      "spec_draft_n_max": 3
+      "min_free_disk_gb": 8
     }
   },
   "llama_cpp": {
