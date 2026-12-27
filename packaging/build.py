@@ -84,6 +84,7 @@ def write_runtime_env(path: Path, manifest: dict, target: str, model_name: str, 
         "MYAI_MIN_VRAM_GB": model["min_vram_gb"],
         "MYAI_LLAMA_VERSION": manifest["llama_cpp"]["version"],
         "MYAI_OPENCODE_VERSION": manifest["opencode"]["version"],
+        "MYAI_KV_CACHE_TYPE": model.get("kv_cache_type", "q8_0"),
     }
     if model.get("spec_type"):
         values["MYAI_SPEC_TYPE"] = model["spec_type"]

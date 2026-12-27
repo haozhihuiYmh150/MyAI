@@ -23,6 +23,9 @@ function Find-One([string]$directory, [string]$name) {
     return Get-ChildItem -Path $directory -Recurse -File -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 
+$EnvMinDram = $env:MYAI_MIN_DRAM_GB
+$EnvMinVram = $env:MYAI_MIN_VRAM_GB
+$EnvKvType = $env:MYAI_KV_CACHE_TYPE
 $EnvMap = @{}
 $EnvPath = Join-Path $Root "config\runtime.env"
 if (Test-Path $EnvPath) {
@@ -36,8 +39,9 @@ $ModelFile = $EnvMap["MYAI_MODEL_FILENAME"]
 if (-not $ModelFile) { Fail "RUNTIME_ENV_MISSING" }
 $ModelPath = Join-Path $Root (Join-Path "models" $ModelFile)
 $Alias = if ($EnvMap["MYAI_MODEL_ALIAS"]) { $EnvMap["MYAI_MODEL_ALIAS"] } else { "myai-ornith-9b-q4" }
-$MinDram = if ($EnvMap["MYAI_MIN_DRAM_GB"]) { [double]$EnvMap["MYAI_MIN_DRAM_GB"] } else { 16.0 }
-$MinVram = if ($EnvMap["MYAI_MIN_VRAM_GB"]) { [double]$EnvMap["MYAI_MIN_VRAM_GB"] } else { 16.0 }
+$MinDram = if ($EnvMinDram) { [double]$EnvMinDram } elseif ($EnvMap["MYAI_MIN_DRAM_GB"]) { [double]$EnvMap["MYAI_MIN_DRAM_GB"] } else { 16.0 }
+$MinVram = if ($EnvMinVram) { [double]$EnvMinVram } elseif ($EnvMap["MYAI_MIN_VRAM_GB"]) { [double]$EnvMap["MYAI_MIN_VRAM_GB"] } else { 16.0 }
+$KvType = if ($EnvKvType) { $EnvKvType } else { $EnvMap["MYAI_KV_CACHE_TYPE"] }
 $SpecType = $EnvMap["MYAI_SPEC_TYPE"]
 $SpecDraftN = if ($EnvMap["MYAI_SPEC_DRAFT_N_MAX"]) { $EnvMap["MYAI_SPEC_DRAFT_N_MAX"] } else { "3" }
 
@@ -120,6 +124,9 @@ $LlamaLog = Join-Path $Root "runtime\llama-server.log"
 $LlamaErr = Join-Path $Root "runtime\llama-server.err.log"
 Log "server_start"
 $Arguments = @("-m", $ModelPath, "--alias", $Alias, "-c", "0", "-np", "1", "-ngl", "$Ngl", "-t", "$Threads")
+if ($KvType -and $KvType -ne "f16") {
+    $Arguments += @("-ctk", $KvType, "-ctv", $KvType)
+}
 if ($SpecType) {
     $Arguments += @("--spec-type", $SpecType, "--spec-draft-n-max", "$SpecDraftN")
 }

@@ -40,6 +40,8 @@ def main() -> int:
     spec_args = []
     if model_info.get("spec_type"):
         spec_args = ["--spec-type", model_info["spec_type"], "--spec-draft-n-max", str(model_info.get("spec_draft_n_max", 3))]
+    kv_type = model_info.get("kv_cache_type", "q8_0")
+    kv_args = [] if kv_type == "f16" else ["-ctk", kv_type, "-ctv", kv_type]
     cache = Path(os.environ.get("MYAI_MODEL_CACHE", "/tmp/opencode/myai-models"))
     model = cache / model_info["filename"]
     if not model.is_file():
@@ -166,7 +168,7 @@ def main() -> int:
     server_output = server_log.open("wb")
     server = subprocess.Popen(
         [str(llama), "-m", str(model), "--alias", "myai-ornith-9b-q4", "-c", "0",
-         "-ngl", str(ngl), "-t", str(limits["threads"]), *spec_args,
+         "-ngl", str(ngl), "-t", str(limits["threads"]), *kv_args, *spec_args,
          "--host", "127.0.0.1", "--port", str(port), "-np", "1"],
         cwd=llama.parent, env=base_env, stdout=server_output, stderr=subprocess.STDOUT,
     )

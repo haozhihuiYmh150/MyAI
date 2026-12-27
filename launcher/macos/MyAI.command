@@ -10,14 +10,18 @@ LOG="$SESSION/launcher.log"
 log() { printf '%s\n' "$*" >> "$LOG"; printf '%s\n' "$*"; }
 fail() { log "error=$1"; printf '{"code":"%s"}\n' "$1" > "$SESSION/error.json"; exit 1; }
 
+ENV_MIN_DRAM="${MYAI_MIN_DRAM_GB:-}"
+ENV_MIN_VRAM="${MYAI_MIN_VRAM_GB:-}"
+ENV_KV="${MYAI_KV_CACHE_TYPE:-}"
 if [ -f "$ROOT/config/runtime.env" ]; then
   . "$ROOT/config/runtime.env"
 fi
 : "${MYAI_MODEL_FILENAME:?missing runtime.env}"
 MODEL="$ROOT/models/$MYAI_MODEL_FILENAME"
 ALIAS="${MYAI_MODEL_ALIAS:-myai-ornith-9b-q4}"
-MIN_DRAM="${MYAI_MIN_DRAM_GB:-16}"
-MIN_VRAM="${MYAI_MIN_VRAM_GB:-16}"
+MIN_DRAM="${ENV_MIN_DRAM:-${MYAI_MIN_DRAM_GB:-16}}"
+MIN_VRAM="${ENV_MIN_VRAM:-${MYAI_MIN_VRAM_GB:-16}}"
+KV_TYPE="${ENV_KV:-${MYAI_KV_CACHE_TYPE:-}}"
 SPEC_TYPE="${MYAI_SPEC_TYPE:-}"
 SPEC_N="${MYAI_SPEC_DRAFT_N_MAX:-3}"
 
@@ -96,6 +100,9 @@ PORT="${MYAI_PORT:-$(( 18000 + (RANDOM % 1000) ))}"
 log "server_start"
 LLAMA_LOG="$ROOT/runtime/llama-server.log"
 LLAMA_CMD=("$LLAMA" -m "$MODEL" --alias "$ALIAS" -c 0 -np 1 -ngl "$NGL" -t "$THREADS")
+if [ -n "$KV_TYPE" ] && [ "$KV_TYPE" != "f16" ]; then
+  LLAMA_CMD+=(-ctk "$KV_TYPE" -ctv "$KV_TYPE")
+fi
 if [ -n "$SPEC_TYPE" ]; then
   LLAMA_CMD+=(--spec-type "$SPEC_TYPE" --spec-draft-n-max "$SPEC_N")
 fi

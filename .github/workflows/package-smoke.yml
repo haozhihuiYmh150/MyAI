@@ -1,0 +1,67 @@
+name: Offline Package Smoke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: build package + one-click startup (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: ubuntu-x64
+            package: MyAI-Linux-x64
+            archive: MyAI-Linux-x64.zip
+          - os: windows-2022
+            target: windows-x64-cpu
+            package: MyAI-Windows-x64
+            archive: MyAI-Windows-x64.zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build offline package and zip
+        run: python packaging/build.py --target ${{ matrix.target }}
+      - name: Verify zip extraction and one-click startup
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          MYAI_CHECK: "1"
+          MYAI_MIN_DRAM_GB: "8"
+        run: |
+          unzip -q "dist/${{ matrix.archive }}" -d extracted
+          "./extracted/${{ matrix.package }}/MyAI.sh"
+      - name: Verify zip extraction and one-click startup
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          MYAI_CHECK: "1"
+          MYAI_MIN_DRAM_GB: "8"
+        run: |
+          Expand-Archive -Path "dist\${{ matrix.archive }}" -DestinationPath extracted -Force
+          & ".\extracted\${{ matrix.package }}\MyAI.bat"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Upload package diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: myai-package-diagnostics-${{ matrix.os }}
+          path: |
+            extracted/**/logs/**/hardware.json
+            extracted/**/logs/**/selection.json
+            extracted/**/logs/**/versions.json
+            extracted/**/logs/**/launcher.log
+            extracted/**/logs/**/error.json
+          if-no-files-found: ignore
