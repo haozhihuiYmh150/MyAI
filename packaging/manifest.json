@@ -61,15 +61,18 @@
     "artifacts": {
       "ubuntu-x64": {
         "filename": "opencode-linux-x64.tar.gz",
-        "sha256": "0cddc222418b8553669905a8980c0cda7088f00da24d83d6ac76b01c9fdb2aaf"
+        "sha256": "0cddc222418b8553669905a8980c0cda7088f00da24d83d6ac76b01c9fdb2aaf",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v1.18.18/opencode-linux-x64.tar.gz"
       },
       "macos-arm64": {
         "filename": "opencode-darwin-arm64.zip",
-        "sha256": "7d668bf26496fec8686d4e51ebb1ac2bd2e393f0c1620aa696c4c242a9e5806a"
+        "sha256": "7d668bf26496fec8686d4e51ebb1ac2bd2e393f0c1620aa696c4c242a9e5806a",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v1.18.18/opencode-darwin-arm64.zip"
       },
       "windows-x64-cpu": {
         "filename": "opencode-windows-x64.zip",
-        "sha256": "c6d265376fdb93164013671b0cf402410184f73c34fc15d82d40a16a745b15f4"
+        "sha256": "c6d265376fdb93164013671b0cf402410184f73c34fc15d82d40a16a745b15f4",
+        "url": "https://github.com/anomalyco/opencode/releases/download/v1.18.18/opencode-windows-x64.zip"
       }
     }
   }
