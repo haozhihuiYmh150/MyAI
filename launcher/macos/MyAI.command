@@ -13,11 +13,12 @@ fail() { log "error=$1"; printf '{"code":"%s"}\n' "$1" > "$SESSION/error.json"; 
 ENV_MIN_DRAM="${MYAI_MIN_DRAM_GB:-}"
 ENV_MIN_VRAM="${MYAI_MIN_VRAM_GB:-}"
 ENV_KV="${MYAI_KV_CACHE_TYPE:-}"
-if [ -f "$ROOT/config/runtime.env" ]; then
-  . "$ROOT/config/runtime.env"
+ENV_FILE="$ROOT/runtime.env"
+[ -f "$ENV_FILE" ] || ENV_FILE="$ROOT/config/runtime.env"
+if [ -f "$ENV_FILE" ]; then
+  . "$ENV_FILE"
 fi
 : "${MYAI_MODEL_FILENAME:?missing runtime.env}"
-MODEL="$ROOT/models/$MYAI_MODEL_FILENAME"
 ALIAS="${MYAI_MODEL_ALIAS:-myai-ornith-9b-q4}"
 MIN_DRAM="${ENV_MIN_DRAM:-${MYAI_MIN_DRAM_GB:-16}}"
 MIN_VRAM="${ENV_MIN_VRAM:-${MYAI_MIN_VRAM_GB:-16}}"
@@ -26,18 +27,76 @@ SPEC_TYPE="${MYAI_SPEC_TYPE:-}"
 SPEC_N="${MYAI_SPEC_DRAFT_N_MAX:-3}"
 
 find_one() { find "$1" -type f -name "$2" -print -quit 2>/dev/null; }
-LLAMA="$(find_one "$ROOT/runtime/llama" llama-server)"
-OPENCODE="$(find_one "$ROOT/runtime/opencode" opencode)"
+
+if [ -d "$ROOT/runtime/llama" ] && [ -d "$ROOT/runtime/opencode" ] && [ -d "$ROOT/runtime/rg" ]; then
+  RUNTIME_ROOT="$ROOT"
+else
+  : "${MYAI_RUNTIME_ARCHIVE:?missing runtime archive config}"
+  : "${MYAI_RUNTIME_ID:?missing runtime id}"
+  if [ -n "${MYAI_RUNTIME_DIR:-}" ]; then
+    RUNTIME_BASE="$MYAI_RUNTIME_DIR"
+  elif [ "$(uname -s)" = "Darwin" ]; then
+    RUNTIME_BASE="${HOME:-/tmp}/Library/Application Support/MyAI/runtime"
+  else
+    RUNTIME_BASE="${XDG_DATA_HOME:-${HOME:-/tmp}/.local/share}/MyAI/runtime"
+  fi
+  RUNTIME_CACHE="$RUNTIME_BASE/$MYAI_RUNTIME_ID"
+  if [ ! -f "$RUNTIME_CACHE/.ready" ]; then
+    ARCHIVE="$ROOT/$MYAI_RUNTIME_ARCHIVE"
+    [ -f "$ARCHIVE" ] || fail "RUNTIME_ARCHIVE_MISSING"
+    if [ -n "${MYAI_RUNTIME_SHA256:-}" ]; then
+      if command -v sha256sum >/dev/null 2>&1; then
+        actual_sha="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+      elif command -v shasum >/dev/null 2>&1; then
+        actual_sha="$(shasum -a 256 "$ARCHIVE" | awk '{print $1}')"
+      else
+        fail "SHA256_UNAVAILABLE"
+      fi
+      [ "$actual_sha" = "$MYAI_RUNTIME_SHA256" ] || fail "RUNTIME_SHA256_MISMATCH"
+    fi
+    mkdir -p "$RUNTIME_BASE"
+    tmp_runtime="$(mktemp -d "$RUNTIME_BASE/.tmp.XXXXXX")"
+    if ! tar -xzf "$ARCHIVE" -C "$tmp_runtime" 2>/dev/null; then
+      rm -rf "$tmp_runtime"
+      fail "RUNTIME_EXTRACT_FAILED"
+    fi
+    if [ ! -d "$tmp_runtime/runtime/llama" ] || [ ! -d "$tmp_runtime/runtime/opencode" ] || [ ! -d "$tmp_runtime/runtime/rg" ]; then
+      rm -rf "$tmp_runtime"
+      fail "RUNTIME_EXTRACT_FAILED"
+    fi
+    touch "$tmp_runtime/.ready"
+    rm -rf "$RUNTIME_CACHE"
+    mv "$tmp_runtime" "$RUNTIME_CACHE"
+    log "runtime_extracted"
+  fi
+  RUNTIME_ROOT="$RUNTIME_CACHE"
+fi
+
+if [ -f "$ROOT/$MYAI_MODEL_FILENAME" ]; then
+  MODEL_ROOT="$ROOT"
+else
+  MODEL_ROOT="$ROOT/models"
+fi
+MODEL="$MODEL_ROOT/$MYAI_MODEL_FILENAME"
+[ -f "$MODEL" ] || fail "MODEL_MISSING"
+if [ -n "${MYAI_MODEL_SHARDS:-}" ]; then
+  IFS=',' read -r -a MODEL_SHARDS <<< "$MYAI_MODEL_SHARDS"
+  for shard in "${MODEL_SHARDS[@]}"; do
+    [ -f "$MODEL_ROOT/$shard" ] || fail "MODEL_MISSING"
+  done
+fi
+
+LLAMA="$(find_one "$RUNTIME_ROOT/runtime/llama" llama-server)"
+OPENCODE="$(find_one "$RUNTIME_ROOT/runtime/opencode" opencode)"
+RG="$(find_one "$RUNTIME_ROOT/runtime/rg" rg)"
 [ -n "$LLAMA" ] || fail "LLAMA_MISSING"
 [ -n "$OPENCODE" ] || fail "OPENCODE_MISSING"
-[ -f "$MODEL" ] || fail "MODEL_MISSING"
+[ -n "$RG" ] || fail "RIPGREP_MISSING"
 
 unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY all_proxy
 export NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
-export OPENCODE_DISABLE_AUTOUPDATE=1
-export OPENCODE_DISABLE_MODELS_FETCH=1
-export OPENCODE_DISABLE_LSP_DOWNLOAD=1
-export OPENCODE_DISABLE_EXTERNAL_SKILLS=1
+RG_DIR="${RG%/*}"
+export PATH="$RG_DIR:$PATH"
 
 CORES="$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 1)"
 THREADS="${MYAI_THREADS:-$(( CORES / 2 ))}"
@@ -55,7 +114,7 @@ fi
 if awk -v a="$AVAIL_GB" -v m="$MIN_DRAM" 'BEGIN{exit !((a*0.75 < m) || (a < m))}'; then fail "INSUFFICIENT_DRAM"; fi
 
 HAS_CUDA=0
-if find "$ROOT/runtime/llama" -type f \( -name 'libggml-cuda.so*' -o -name 'ggml-cuda.dll' \) -print -quit 2>/dev/null | grep -q .; then HAS_CUDA=1; fi
+if find "$RUNTIME_ROOT/runtime/llama" -type f \( -name 'libggml-cuda.so*' -o -name 'ggml-cuda.dll' \) -print -quit 2>/dev/null | grep -q .; then HAS_CUDA=1; fi
 NGL=0
 GPU_INDEX=""
 BEST_FREE=0
@@ -93,12 +152,12 @@ cat > "$SESSION/selection.json" <<EOF
 {"model": "${MYAI_MODEL_NAME:-ornith-9b-q4}", "filename": "$MYAI_MODEL_FILENAME", "threads": $THREADS, "gpu_layers": $NGL}
 EOF
 cat > "$SESSION/versions.json" <<EOF
-{"llama_cpp": "${MYAI_LLAMA_VERSION:-}", "opencode": "${MYAI_OPENCODE_VERSION:-}"}
+{"llama_cpp": "${MYAI_LLAMA_VERSION:-}", "opencode": "${MYAI_OPENCODE_VERSION:-}", "ripgrep": "${MYAI_RIPGREP_VERSION:-}"}
 EOF
 
 PORT="${MYAI_PORT:-$(( 18000 + (RANDOM % 1000) ))}"
 log "server_start"
-LLAMA_LOG="$ROOT/runtime/llama-server.log"
+LLAMA_LOG="$RUNTIME_ROOT/llama-server.log"
 LLAMA_CMD=("$LLAMA" -m "$MODEL" --alias "$ALIAS" -c 0 -np 1 -ngl "$NGL" -t "$THREADS")
 if [ -n "$KV_TYPE" ] && [ "$KV_TYPE" != "f16" ]; then
   LLAMA_CMD+=(-ctk "$KV_TYPE" -ctv "$KV_TYPE")
@@ -117,6 +176,9 @@ cleanup() {
     rc=0
     wait "$LLAMA_PID" 2>/dev/null || rc=$?
     log "server_exit=$rc"
+  fi
+  if [ -n "${WORKSPACE:-}" ]; then
+    rm -f "$WORKSPACE/myai-read-check.txt" "$WORKSPACE/myai-rg-check.txt"
   fi
 }
 trap cleanup EXIT INT TERM
@@ -169,7 +231,7 @@ cat > "$WORKSPACE/opencode.json" <<EOF
       "options": {"baseURL": "http://127.0.0.1:$PORT/v1"},
       "models": {
         "$ALIAS": {
-          "name": "Ornith 1.0 9B Q4_K_M",
+          "name": "Ornith 1.5 9B Q4_K_M",
           "limit": {"context": $context, "output": $OUTPUT_LIMIT}
         }
       }
@@ -183,6 +245,38 @@ cat > "$WORKSPACE/opencode.json" <<EOF
 EOF
 
 if [ "${MYAI_CHECK:-0}" = "1" ]; then
+  "$RG" --version >/dev/null 2>&1 || fail "RIPGREP_FAILED"
+  log "ripgrep_ready"
+  log "check_ok"
+  exit 0
+fi
+
+if [ "${MYAI_CHECK:-0}" = "agent" ]; then
+  "$RG" --version >/dev/null 2>&1 || fail "RIPGREP_FAILED"
+  log "ripgrep_ready"
+  printf 'hello, world!\n' > "$WORKSPACE/myai-read-check.txt"
+  printf 'alpha\nrg-needle-7c21\nomega\n' > "$WORKSPACE/myai-rg-check.txt"
+  cd "$WORKSPACE"
+  export PWD="$WORKSPACE"
+  log "opencode_agent_start"
+  set +e
+  output="$("$OPENCODE" run --pure --auto --format json --model "llama.cpp/$ALIAS" "Use the read tool to read myai-read-check.txt in the current directory. Then reply with exactly the file content and nothing else." 2>/dev/null)"
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "OPENCODE_READ_FAILED"
+  if ! printf '%s\n' "$output" | grep -E '"type"[[:space:]]*:[[:space:]]*"tool_use"' | grep -E '"tool"[[:space:]]*:[[:space:]]*"read"' | grep -E '"status"[[:space:]]*:[[:space:]]*"completed"' | grep -F 'hello, world!' >/dev/null; then
+    fail "OPENCODE_READ_FAILED"
+  fi
+  log "opencode_read_ok"
+  set +e
+  output="$("$OPENCODE" run --pure --auto --format json --model "llama.cpp/$ALIAS" "Use the grep tool to search for rg-needle-7c21 in the current directory. Then reply with the matching file name and line text and nothing else." 2>/dev/null)"
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || fail "OPENCODE_RG_FAILED"
+  if ! printf '%s\n' "$output" | grep -E '"type"[[:space:]]*:[[:space:]]*"tool_use"' | grep -E '"tool"[[:space:]]*:[[:space:]]*"grep"' | grep -E '"status"[[:space:]]*:[[:space:]]*"completed"' | grep -F 'rg-needle-7c21' >/dev/null; then
+    fail "OPENCODE_RG_FAILED"
+  fi
+  log "opencode_rg_ok"
   log "check_ok"
   exit 0
 fi

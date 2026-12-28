@@ -2,7 +2,7 @@
 
 > 开源、免费、完全离线、双击即用的本地 AI Agent 工作台。
 
-当前已具备本地打包、zip 产出和 Linux CPU 离线启动脚本；以下为 v0.1 设计目标与当前状态。
+当前已具备扁平 release 打包、权重切片、运行时自动解压和 Linux/Windows CPU 离线启动脚本；以下为 v0.1 设计目标与当前状态。
 
 My AI 的目标是把本地大模型和 Agent 工具做成一个可复制、可离线交付的便携包：放到 U 盘或内网目录，复制到目标电脑后双击启动，不需要联网，不需要手敲命令。
 
@@ -68,7 +68,7 @@ MyAI/
   README.md
 ```
 
-`packaging/` 负责把 OpenCode、llama.cpp、ripgrep 和声明的模型档位组装成最终成品；目标机启动时才读取 CPU、DRAM、SSD 空间和 GPU，并在实际随包提供的模型中选择。`dist/` 和 `runtime/` 属于构建输出，不进入 Git。
+`packaging/` 负责把 OpenCode、llama.cpp、ripgrep 和声明的模型档位组装成最终扁平 release 目录；模型切片保持未压缩，运行时打包为 `*.runtime.tar.gz` 并在首次启动时自动解压到本地缓存。`dist/` 属于构建输出，不进入 Git。
 
 ## 制作与发布
 
@@ -92,20 +92,16 @@ dist/MyAI-Windows-x64/
 
 ```text
 MyAI/
-  MyAI.bat                # Windows 双击入口
-  manifest.json           # 版本、文件校验和、模型信息
-  runtime/
-    opencode/             # OpenCode Desktop
-    llama/                # llama-server 和配套运行库
-    rg/                   # ripgrep
-  models/
-    model.gguf            # 唯一默认模型
-  config/
-    opencode.json         # 本地 provider 配置
-    advanced.json
-  advanced/
-    README.md
-  logs/
+  MyAI.bat                       # Windows 双击入口
+  MyAI.ps1
+  MyAI-Windows-x64.runtime.tar.gz # 首次启动自动解压到本地缓存
+  Ornith-1.5-9B-Q4_K_M-00001-of-00004.gguf
+  Ornith-1.5-9B-Q4_K_M-00002-of-00004.gguf
+  Ornith-1.5-9B-Q4_K_M-00003-of-00004.gguf
+  Ornith-1.5-9B-Q4_K_M-00004-of-00004.gguf
+  runtime.env                    # 模型入口切片、版本和资源限制
+  manifest.json                  # 版本、文件校验和、模型切片信息
+  SHA256SUMS
 ```
 
 U 盘格式建议 exFAT 或 NTFS。运行时优先复制到本地用户目录，避免 U 盘速度、只读权限和 exFAT 执行权限问题。

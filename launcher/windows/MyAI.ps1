@@ -23,11 +23,27 @@ function Find-One([string]$directory, [string]$name) {
     return Get-ChildItem -Path $directory -Recurse -File -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 
+function Test-AgentTool([string]$prompt, [string]$tool, [string]$expected) {
+    $output = @(& $Opencode.FullName run --pure --auto --format json --model "llama.cpp/$Alias" $prompt 2>$null)
+    if ($LASTEXITCODE -ne 0) { return $false }
+    foreach ($line in $output) {
+        if ($line -notmatch '^\s*\{') { continue }
+        try { $event = $line | ConvertFrom-Json } catch { continue }
+        if ($event.type -ne "tool_use") { continue }
+        $part = $event.part
+        if ($null -eq $part -or $part.tool -ne $tool -or $null -eq $part.state) { continue }
+        if ($part.state.status -ne "completed") { continue }
+        if (([string]$part.state.output).Contains($expected)) { return $true }
+    }
+    return $false
+}
+
 $EnvMinDram = $env:MYAI_MIN_DRAM_GB
 $EnvMinVram = $env:MYAI_MIN_VRAM_GB
 $EnvKvType = $env:MYAI_KV_CACHE_TYPE
 $EnvMap = @{}
-$EnvPath = Join-Path $Root "config\runtime.env"
+$EnvPath = Join-Path $Root "runtime.env"
+if (-not (Test-Path $EnvPath)) { $EnvPath = Join-Path $Root "config\runtime.env" }
 if (Test-Path $EnvPath) {
     foreach ($line in Get-Content -Path $EnvPath) {
         if ($line -match '^([^=]+)=(.*)$') {
@@ -37,7 +53,8 @@ if (Test-Path $EnvPath) {
 }
 $ModelFile = $EnvMap["MYAI_MODEL_FILENAME"]
 if (-not $ModelFile) { Fail "RUNTIME_ENV_MISSING" }
-$ModelPath = Join-Path $Root (Join-Path "models" $ModelFile)
+$ModelRoot = if (Test-Path (Join-Path $Root $ModelFile)) { $Root } else { Join-Path $Root "models" }
+$ModelPath = Join-Path $ModelRoot $ModelFile
 $Alias = if ($EnvMap["MYAI_MODEL_ALIAS"]) { $EnvMap["MYAI_MODEL_ALIAS"] } else { "myai-ornith-9b-q4" }
 $MinDram = if ($EnvMinDram) { [double]$EnvMinDram } elseif ($EnvMap["MYAI_MIN_DRAM_GB"]) { [double]$EnvMap["MYAI_MIN_DRAM_GB"] } else { 16.0 }
 $MinVram = if ($EnvMinVram) { [double]$EnvMinVram } elseif ($EnvMap["MYAI_MIN_VRAM_GB"]) { [double]$EnvMap["MYAI_MIN_VRAM_GB"] } else { 16.0 }
@@ -45,21 +62,62 @@ $KvType = if ($EnvKvType) { $EnvKvType } else { $EnvMap["MYAI_KV_CACHE_TYPE"] }
 $SpecType = $EnvMap["MYAI_SPEC_TYPE"]
 $SpecDraftN = if ($EnvMap["MYAI_SPEC_DRAFT_N_MAX"]) { $EnvMap["MYAI_SPEC_DRAFT_N_MAX"] } else { "3" }
 
-$Llama = Find-One (Join-Path $Root "runtime\llama") "llama-server.exe"
-$Opencode = Find-One (Join-Path $Root "runtime\opencode") "opencode.exe"
+if ($EnvMap["MYAI_MODEL_SHARDS"]) {
+    foreach ($shard in $EnvMap["MYAI_MODEL_SHARDS"].Split(",")) {
+        if (-not (Test-Path (Join-Path $ModelRoot $shard))) { Fail "MODEL_MISSING" }
+    }
+}
+if (-not (Test-Path $ModelPath)) { Fail "MODEL_MISSING" }
+
+if ((Test-Path (Join-Path $Root "runtime\llama")) -and (Test-Path (Join-Path $Root "runtime\opencode")) -and (Test-Path (Join-Path $Root "runtime\rg"))) {
+    $RuntimeRoot = $Root
+} else {
+    $RuntimeBase = if ($env:MYAI_RUNTIME_DIR) { $env:MYAI_RUNTIME_DIR } elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "MyAI\runtime" } else { Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "MyAI\runtime" }
+    $RuntimeId = $EnvMap["MYAI_RUNTIME_ID"]
+    if (-not $RuntimeId) { Fail "RUNTIME_ENV_MISSING" }
+    $RuntimeCache = Join-Path $RuntimeBase $RuntimeId
+    if (-not (Test-Path (Join-Path $RuntimeCache ".ready"))) {
+        $RuntimeArchiveName = $EnvMap["MYAI_RUNTIME_ARCHIVE"]
+        if (-not $RuntimeArchiveName) { Fail "RUNTIME_ENV_MISSING" }
+        $RuntimeArchive = Join-Path $Root $RuntimeArchiveName
+        if (-not (Test-Path $RuntimeArchive)) { Fail "RUNTIME_ARCHIVE_MISSING" }
+        $ExpectedSha = $EnvMap["MYAI_RUNTIME_SHA256"]
+        if ($ExpectedSha) {
+            $ActualSha = (Get-FileHash -Algorithm SHA256 -Path $RuntimeArchive).Hash.ToLower()
+            if ($ActualSha -ne $ExpectedSha.ToLower()) { Fail "RUNTIME_SHA256_MISMATCH" }
+        }
+        New-Item -ItemType Directory -Force -Path $RuntimeBase | Out-Null
+        $TempRuntime = Join-Path $RuntimeBase (".tmp-" + [guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Force -Path $TempRuntime | Out-Null
+        $Tar = Get-Command tar.exe -ErrorAction SilentlyContinue
+        if (-not $Tar) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $TempRuntime; Fail "RUNTIME_EXTRACTOR_MISSING" }
+        & $Tar.Source -xzf $RuntimeArchive -C $TempRuntime
+        if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $TempRuntime; Fail "RUNTIME_EXTRACT_FAILED" }
+        if (-not ((Test-Path (Join-Path $TempRuntime "runtime\llama")) -and (Test-Path (Join-Path $TempRuntime "runtime\opencode")) -and (Test-Path (Join-Path $TempRuntime "runtime\rg")))) {
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $TempRuntime
+            Fail "RUNTIME_EXTRACT_FAILED"
+        }
+        New-Item -ItemType File -Force -Path (Join-Path $TempRuntime ".ready") | Out-Null
+        if (Test-Path $RuntimeCache) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $RuntimeCache }
+        Move-Item -Path $TempRuntime -Destination $RuntimeCache
+        Log "runtime_extracted"
+    }
+    $RuntimeRoot = $RuntimeCache
+}
+
+$Llama = Find-One (Join-Path $RuntimeRoot "runtime\llama") "llama-server.exe"
+$Opencode = Find-One (Join-Path $RuntimeRoot "runtime\opencode") "opencode.exe"
+$Rg = Find-One (Join-Path $RuntimeRoot "runtime\rg") "rg.exe"
 if (-not $Llama) { Fail "LLAMA_MISSING" }
 if (-not $Opencode) { Fail "OPENCODE_MISSING" }
-if (-not (Test-Path $ModelPath)) { Fail "MODEL_MISSING" }
+if (-not $Rg) { Fail "RIPGREP_MISSING" }
 
 foreach ($key in @("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy")) {
     Remove-Item "Env:$key" -ErrorAction SilentlyContinue
 }
 $env:NO_PROXY = "127.0.0.1,localhost"
 $env:no_proxy = "127.0.0.1,localhost"
-$env:OPENCODE_DISABLE_AUTOUPDATE = "1"
-$env:OPENCODE_DISABLE_MODELS_FETCH = "1"
-$env:OPENCODE_DISABLE_LSP_DOWNLOAD = "1"
-$env:OPENCODE_DISABLE_EXTERNAL_SKILLS = "1"
+$env:PATH = "$(Split-Path -Parent $Rg.FullName);$env:PATH"
 
 $Cores = [Environment]::ProcessorCount
 $Threads = if ($env:MYAI_THREADS) { [int]$env:MYAI_THREADS } else { [Math]::Max(1, [Math]::Min(16, [int]($Cores / 2))) }
@@ -71,7 +129,7 @@ try {
 }
 if (($AvailGb * 0.75 -lt $MinDram) -or ($AvailGb -lt $MinDram)) { Fail "INSUFFICIENT_DRAM" }
 
-$HasCuda = [bool](Get-ChildItem -Path (Join-Path $Root "runtime\llama") -Recurse -File -Filter "ggml-cuda.dll" -ErrorAction SilentlyContinue | Select-Object -First 1)
+$HasCuda = [bool](Get-ChildItem -Path (Join-Path $RuntimeRoot "runtime\llama") -Recurse -File -Filter "ggml-cuda.dll" -ErrorAction SilentlyContinue | Select-Object -First 1)
 $Ngl = 0
 $GpuIndex = $null
 $BestFree = 0.0
@@ -113,6 +171,7 @@ $Selection = [ordered]@{
 $Versions = [ordered]@{
     llama_cpp = $EnvMap["MYAI_LLAMA_VERSION"]
     opencode = $EnvMap["MYAI_OPENCODE_VERSION"]
+    ripgrep = $EnvMap["MYAI_RIPGREP_VERSION"]
 }
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Session "hardware.json"), ($Hardware | ConvertTo-Json -Depth 5), $Utf8)
@@ -120,8 +179,8 @@ $Utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Session "versions.json"), ($Versions | ConvertTo-Json -Depth 5), $Utf8)
 
 $Port = if ($env:MYAI_PORT) { [int]$env:MYAI_PORT } else { Get-Random -Minimum 18000 -Maximum 18999 }
-$LlamaLog = Join-Path $Root "runtime\llama-server.log"
-$LlamaErr = Join-Path $Root "runtime\llama-server.err.log"
+$LlamaLog = Join-Path $RuntimeRoot "llama-server.log"
+$LlamaErr = Join-Path $RuntimeRoot "llama-server.err.log"
 Log "server_start"
 $Arguments = @("-m", $ModelPath, "--alias", $Alias, "-c", "0", "-np", "1", "-ngl", "$Ngl", "-t", "$Threads")
 if ($KvType -and $KvType -ne "f16") {
@@ -178,7 +237,7 @@ try {
                 options = [ordered]@{ baseURL = "http://127.0.0.1:$Port/v1" }
                 models = [ordered]@{
                     $Alias = [ordered]@{
-                        name = "Ornith 1.0 9B Q4_K_M"
+                        name = "Ornith 1.5 9B Q4_K_M"
                         limit = [ordered]@{ context = $Context; output = $OutputLimit }
                     }
                 }
@@ -192,7 +251,31 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $Workspace "opencode.json"), ($Config | ConvertTo-Json -Depth 12), $Utf8)
 
     if ($env:MYAI_CHECK -eq "1") {
+        & $Rg.FullName --version | Out-Null
+        if ($LASTEXITCODE -ne 0) { Fail "RIPGREP_FAILED" }
+        Log "ripgrep_ready"
         Log "check_ok"
+    } elseif ($env:MYAI_CHECK -eq "agent") {
+        & $Rg.FullName --version | Out-Null
+        if ($LASTEXITCODE -ne 0) { Fail "RIPGREP_FAILED" }
+        Log "ripgrep_ready"
+        [System.IO.File]::WriteAllText((Join-Path $Workspace "myai-read-check.txt"), "hello, world!`n", $Utf8)
+        [System.IO.File]::WriteAllText((Join-Path $Workspace "myai-rg-check.txt"), "alpha`nrg-needle-7c21`nomega`n", $Utf8)
+        Push-Location $Workspace
+        try {
+            Log "opencode_agent_start"
+            if (-not (Test-AgentTool "Use the read tool to read myai-read-check.txt in the current directory. Then reply with exactly the file content and nothing else." "read" "hello, world!")) {
+                Fail "OPENCODE_READ_FAILED"
+            }
+            Log "opencode_read_ok"
+            if (-not (Test-AgentTool "Use the grep tool to search for rg-needle-7c21 in the current directory. Then reply with the matching file name and line text and nothing else." "grep" "rg-needle-7c21")) {
+                Fail "OPENCODE_RG_FAILED"
+            }
+            Log "opencode_rg_ok"
+            Log "check_ok"
+        } finally {
+            Pop-Location
+        }
     } else {
         Log "opencode_start"
         Push-Location $Workspace
@@ -209,6 +292,9 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $Session "error.json"), '{"code":"LAUNCH_FAILED"}', $Utf8)
     $ExitCode = 1
 } finally {
+    if ($Workspace) {
+        Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $Workspace "myai-read-check.txt"), (Join-Path $Workspace "myai-rg-check.txt")
+    }
     if ($Process -and -not $Process.HasExited) {
         Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue
         $Process.WaitForExit()

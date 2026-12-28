@@ -12,7 +12,8 @@
       "min_free_disk_gb": 8,
       "kv_cache_type": "q8_0",
       "spec_type": "draft-mtp",
-      "spec_draft_n_max": 3
+      "spec_draft_n_max": 3,
+      "shard_max_size": "1700M"
     }
   },
   "llama_cpp": {
@@ -73,6 +74,26 @@
         "filename": "opencode-windows-x64.zip",
         "sha256": "c6d265376fdb93164013671b0cf402410184f73c34fc15d82d40a16a745b15f4",
         "url": "https://github.com/anomalyco/opencode/releases/download/v1.18.18/opencode-windows-x64.zip"
+      }
+    }
+  },
+  "ripgrep": {
+    "version": "16.0.0",
+    "artifacts": {
+      "ubuntu-x64": {
+        "filename": "ripgrep-16.0.0-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "165451eaf35f977c0bd6cff1fb93e4fcce0ebd87e90a4b5e976507baf50f4a03",
+        "url": "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-unknown-linux-gnu.tar.gz"
+      },
+      "macos-arm64": {
+        "filename": "ripgrep-16.0.0-aarch64-apple-darwin.tar.gz",
+        "sha256": "5a145656d5067144001bfce6648767fd3254599aa736f1ffdb7fb907760b8ca1",
+        "url": "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-aarch64-apple-darwin.tar.gz"
+      },
+      "windows-x64-cpu": {
+        "filename": "ripgrep-16.0.0-x86_64-pc-windows-msvc.zip",
+        "sha256": "f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931",
+        "url": "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-pc-windows-msvc.zip"
       }
     }
   }

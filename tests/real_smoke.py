@@ -145,10 +145,6 @@ def opencode_environment(root: Path) -> dict[str, str]:
         "XDG_STATE_HOME": str(home / ".local/state"),
         "NO_PROXY": "127.0.0.1,localhost",
         "no_proxy": "127.0.0.1,localhost",
-        "OPENCODE_DISABLE_AUTOUPDATE": "1",
-        "OPENCODE_DISABLE_MODELS_FETCH": "1",
-        "OPENCODE_DISABLE_LSP_DOWNLOAD": "1",
-        "OPENCODE_DISABLE_EXTERNAL_SKILLS": "1",
     })
     return env
 

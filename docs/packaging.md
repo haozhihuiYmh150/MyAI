@@ -13,7 +13,7 @@ My AI separates **package production** from **offline runtime**.
 
 The final user must not need Python, Node.js, Git, CMake, CUDA Toolkit or an internet connection.
 
-The packaging machine must not choose a model based on its own hardware. It assembles the single 9B Q4 model declared for the package. The launcher on the target computer probes that computer and checks whether the packaged model fits. GitHub Actions runs the real 9B agent test on CPU on Linux, macOS, and Windows.
+The packaging machine must not choose a model based on its own hardware. It assembles the single 9B Q4 model declared for the package. The launcher on the target computer probes that computer and checks whether the packaged model fits. GitHub Actions runs the real 9B agent test on CPU on Linux and Windows.
 
 ## Planned Repository Layout
 
@@ -38,27 +38,26 @@ MyAI/
   README.md
 ```
 
-`runtime/`, `models/`, `cache/` and `dist/` are build/output locations. Runtime binaries and model weights are not committed to Git.
+`cache/` and `dist/` are build/output locations. Runtime binaries and model weights are not committed to Git; the final flat release layout is generated under `dist/`.
 
 ## Build Pipeline
 
-The planned local build command is:
+The local build command is:
 
 ```bash
-python packaging/build.py --target windows-x64
+python packaging/build.py --target windows-x64-cpu
 ```
 
-The builder will eventually:
+The builder:
 
-1. Read pinned versions and URLs from `packaging/manifest.json`.
-2. Download OpenCode Desktop, llama.cpp, ripgrep and the GGUF model profiles declared for the package.
-3. Verify every downloaded file with SHA256.
-4. Assemble the platform package under `dist/`.
-5. Copy the matching launcher and configuration.
-6. Run package structure and offline smoke checks. Hardware selection is tested by the runtime test on the runner, not by the builder.
-7. Write `SHA256SUMS` and a package manifest.
+1. Reads pinned versions and URLs from `packaging/manifest.json`.
+2. Downloads llama.cpp, OpenCode CLI, ripgrep and the upstream GGUF model.
+3. Verifies every downloaded file with SHA256.
+4. Splits the model with `llama-gguf-split` into shards under the 2 GiB release-asset limit.
+5. Packages the runtime tree into a compressed `*.runtime.tar.gz` archive and records its SHA256 and ID.
+6. Writes a flat platform release directory with launchers, runtime archive, model shards, `runtime.env`, `manifest.json`, and `SHA256SUMS`.
 
-The first implementation will run locally. GitHub Actions can execute the same build command later; it should not introduce a second packaging implementation.
+The launcher auto-extracts the runtime archive on first start into a local cache directory and skips extraction on subsequent runs. Model shards stay uncompressed and are loaded directly from the release/USB directory; `llama-server -m` receives the first shard and discovers the rest.
 
 ## Output
 
@@ -66,17 +65,18 @@ The first implementation will run locally. GitHub Actions can execute the same b
 dist/
   MyAI-Windows-x64/
     MyAI.bat
-    runtime/
-    models/
-    config/
-    licenses/
+    MyAI.ps1
+    MyAI-Windows-x64.runtime.tar.gz
+    Ornith-1.5-9B-Q4_K_M-00001-of-00004.gguf
+    Ornith-1.5-9B-Q4_K_M-00002-of-00004.gguf
+    Ornith-1.5-9B-Q4_K_M-00003-of-00004.gguf
+    Ornith-1.5-9B-Q4_K_M-00004-of-00004.gguf
+    runtime.env
     manifest.json
     SHA256SUMS
-  MyAI-Windows-x64.zip
-  SHA256SUMS
 ```
 
-The directory can be copied directly to a USB drive. The archive can be uploaded to a cloud drive or attached to a GitHub Release. Both are the same package, not separate builds.
+This directory is the final USB-drive layout and is flat: there are no `runtime/` or `models/` subdirectories in the release directory. For GitHub Releases, publish one platform per tag (for example `v0.1.0-windows-x64`) so the release asset list matches the USB root exactly.
 
 ## Model Distribution
 
@@ -85,9 +85,12 @@ The model is part of the final offline package, but is not committed to the repo
 - Model repository and revision
 - Exact GGUF filename and quantization
 - Model license and required notices
-- File size and SHA256
+- Source file size and SHA256
+- Split shard filenames, sizes and SHA256 values
+- Entry shard (`-00001-of-0000N.gguf`) and total shard count
 - Required llama.cpp version
-- Entry shard, if the model is distributed as standard GGUF shards
+
+Model shards are not compressed; quantized GGUF data has little lossless compression headroom. Only the smaller runtime tree is compressed as `*.runtime.tar.gz`.
 
 The first package uses one fixed model. There is no model downloader or model selector in the offline runtime.
 
@@ -115,11 +118,16 @@ Implemented:
 
 - `packaging/download.py`, `packaging/verify.py`, `packaging/build.py`
 - Linux/macOS shell launchers and Windows batch/PowerShell launchers
-- Offline package assembly, `SHA256SUMS`, and zip creation
-- Linux CPU package build, zip extraction, and one-click startup check
+- Flat platform release directory with `SHA256SUMS` and resolved `manifest.json`
+- Sharded GGUF output (`llama-gguf-split`) and shard loading in launchers
+- Compressed runtime archive with launcher auto-extraction to local cache
+- Linux/Windows CPU flat release build and one-click startup check
+- `MYAI_CHECK=agent`: packaged launcher runs OpenCode `read` and `grep` tool smoke tests
+- ripgrep 16.0.0 bundling; launchers add the extracted `rg` directory to `PATH`
 
 Still pending:
 
-- Windows/macOS launcher runtime verification
+- macOS launcher runtime verification
+- Windows full interactive TUI/Desktop verification beyond automated agent smoke
 - CUDA runtime verification on a host with glibc 2.38+
-- ripgrep bundling and OpenCode Desktop GUI packaging
+- Optional OpenCode Desktop packaging, see `docs/desktop.md`

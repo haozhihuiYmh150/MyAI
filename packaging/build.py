@@ -5,14 +5,18 @@ import argparse
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from download import download
 from verify import sha256, verify
+
+MAX_ASSET_BYTES = 2 * 1024 * 1024 * 1024
 
 
 def extract(archive: Path, destination: Path) -> None:
@@ -74,22 +78,102 @@ def opencode_target(target: str) -> str:
     return "windows-x64-cpu"
 
 
-def write_runtime_env(path: Path, manifest: dict, target: str, model_name: str, model: dict) -> None:
+def ripgrep_target(target: str) -> str:
+    return opencode_target(target)
+
+
+def split_model(model_path: Path, output_prefix: Path, split_bin: Path, max_size: str) -> list[Path]:
+    print(f"Splitting model into shards (max {max_size})", flush=True)
+    result = subprocess.run(
+        [str(split_bin), "--split", "--split-max-size", max_size, str(model_path), str(output_prefix)],
+        check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"llama-gguf-split failed with exit code {result.returncode}")
+    shards = sorted(output_prefix.parent.glob(output_prefix.name + "-*-of-*.gguf"))
+    if not shards:
+        single = output_prefix.with_suffix(".gguf")
+        if single.is_file():
+            shards = [single]
+        else:
+            raise RuntimeError("No model shards produced")
+    for shard in shards:
+        if shard.stat().st_size >= MAX_ASSET_BYTES:
+            raise RuntimeError(f"Model shard exceeds GitHub asset limit: {shard.name}")
+    return shards
+
+
+def make_runtime_archive(runtime_dir: Path, archive_path: Path) -> None:
+    with tarfile.open(archive_path, "w:gz", compresslevel=6, format=tarfile.PAX_FORMAT) as archive:
+        archive.add(runtime_dir, arcname="runtime")
+
+
+def write_runtime_env(
+    path: Path,
+    manifest: dict,
+    target: str,
+    model_name: str,
+    model: dict,
+    shards: list[str],
+    runtime: dict,
+) -> None:
     values = {
         "MYAI_TARGET": target,
         "MYAI_MODEL_NAME": model_name,
-        "MYAI_MODEL_FILENAME": model["filename"],
+        "MYAI_MODEL_FILENAME": shards[0],
+        "MYAI_MODEL_SHARDS": ",".join(shards),
+        "MYAI_MODEL_SHARD_COUNT": len(shards),
         "MYAI_MODEL_ALIAS": "myai-ornith-9b-q4",
         "MYAI_MIN_DRAM_GB": model["min_dram_gb"],
         "MYAI_MIN_VRAM_GB": model["min_vram_gb"],
         "MYAI_LLAMA_VERSION": manifest["llama_cpp"]["version"],
         "MYAI_OPENCODE_VERSION": manifest["opencode"]["version"],
+        "MYAI_RIPGREP_VERSION": manifest["ripgrep"]["version"],
+        "MYAI_RUNTIME_ARCHIVE": runtime["archive"],
+        "MYAI_RUNTIME_SHA256": runtime["sha256"],
+        "MYAI_RUNTIME_ID": runtime["id"],
         "MYAI_KV_CACHE_TYPE": model.get("kv_cache_type", "q8_0"),
     }
     if model.get("spec_type"):
         values["MYAI_SPEC_TYPE"] = model["spec_type"]
         values["MYAI_SPEC_DRAFT_N_MAX"] = model.get("spec_draft_n_max", 3)
     path.write_text("".join(f"{key}={value}\n" for key, value in values.items()), encoding="utf-8")
+
+
+def write_release_manifest(path: Path, manifest: dict, target: str, name: str, model_name: str,
+                           model: dict, shards: list[Path], runtime: dict) -> None:
+    data = {
+        "format": 1,
+        "target": target,
+        "package": name,
+        "runtime": {
+            "archive": runtime["archive"],
+            "sha256": runtime["sha256"],
+            "id": runtime["id"],
+            "llama_cpp": manifest["llama_cpp"]["version"],
+            "opencode": manifest["opencode"]["version"],
+            "ripgrep": manifest["ripgrep"]["version"],
+        },
+        "model": {
+            "name": model_name,
+            "entry": shards[0].name,
+            "shards": [
+                {"filename": shard.name, "size": shard.stat().st_size, "sha256": sha256(shard)}
+                for shard in shards
+            ],
+            "source": {
+                "repository": model["repository"],
+                "revision": model["revision"],
+                "filename": model["filename"],
+                "sha256": model["sha256"],
+                "size": model["size"],
+            },
+            "kv_cache_type": model.get("kv_cache_type", "q8_0"),
+            "spec_type": model.get("spec_type"),
+            "spec_draft_n_max": model.get("spec_draft_n_max"),
+        },
+    }
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def write_checksums(package_root: Path) -> None:
@@ -99,13 +183,6 @@ def write_checksums(package_root: Path) -> None:
             continue
         lines.append(f"{sha256(path)}  {path.relative_to(package_root).as_posix()}")
     (package_root / "SHA256SUMS").write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-
-def make_zip(package_root: Path, zip_path: Path) -> None:
-    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
-        for path in sorted(package_root.rglob("*")):
-            if path.is_file():
-                archive.write(path, f"{package_root.name}/{path.relative_to(package_root).as_posix()}")
 
 
 def build(args: argparse.Namespace) -> Path:
@@ -125,53 +202,97 @@ def build(args: argparse.Namespace) -> Path:
 
     name = package_name(target)
     package_root = dist_dir / name
-    if package_root.exists():
-        shutil.rmtree(package_root)
-    (package_root / "runtime/llama").mkdir(parents=True)
-    (package_root / "runtime/opencode").mkdir(parents=True)
-    (package_root / "models").mkdir(parents=True)
-    (package_root / "config").mkdir(parents=True)
-    (package_root / "workspace").mkdir(parents=True)
+    work_root = Path(tempfile.mkdtemp(prefix=f".{name}-", dir=str(dist_dir)))
+    runtime_dir = work_root / "runtime"
+    package_stage = work_root / "package"
+    package_stage.mkdir(parents=True)
+    try:
+        (runtime_dir / "llama").mkdir(parents=True)
+        (runtime_dir / "opencode").mkdir(parents=True)
+        (runtime_dir / "rg").mkdir(parents=True)
 
-    llama_info = manifest["llama_cpp"]["artifacts"][target]
-    llama_archive = fetch(llama_info, cache_dir)
-    extract(llama_archive, package_root / "runtime/llama")
-    if llama_info.get("cudart"):
-        cudart_archive = fetch(llama_info["cudart"], cache_dir)
-        extract(cudart_archive, package_root / "runtime/llama")
-    llama_binary = find_binary(package_root / "runtime/llama", "llama-server")
-    if os.name != "nt":
-        llama_binary.chmod(llama_binary.stat().st_mode | 0o111)
-
-    opencode_info = manifest["opencode"]["artifacts"][opencode_target(target)]
-    opencode_archive = fetch(opencode_info, cache_dir)
-    extract(opencode_archive, package_root / "runtime/opencode")
-    opencode_binary = find_binary(package_root / "runtime/opencode", "opencode")
-    if os.name != "nt":
-        opencode_binary.chmod(opencode_binary.stat().st_mode | 0o111)
-
-    model_path = cache_dir / model["filename"]
-    if not model_path.is_file():
-        download(f"https://huggingface.co/{model['repository']}/resolve/{model['revision']}/{model['filename']}", model_path)
-    verify(model_path, model["sha256"])
-    shutil.copyfile(model_path, package_root / "models" / model["filename"])
-
-    for source, relative in launcher_files(repo, target):
-        destination = package_root / relative
-        shutil.copyfile(source, destination)
+        llama_info = manifest["llama_cpp"]["artifacts"][target]
+        llama_archive = fetch(llama_info, cache_dir)
+        extract(llama_archive, runtime_dir / "llama")
+        if llama_info.get("cudart"):
+            cudart_archive = fetch(llama_info["cudart"], cache_dir)
+            extract(cudart_archive, runtime_dir / "llama")
+        llama_binary = find_binary(runtime_dir / "llama", "llama-server")
         if os.name != "nt":
-            destination.chmod(destination.stat().st_mode | 0o111)
+            llama_binary.chmod(llama_binary.stat().st_mode | 0o111)
+        split_binary = find_binary(runtime_dir / "llama", "llama-gguf-split")
+        if os.name != "nt":
+            split_binary.chmod(split_binary.stat().st_mode | 0o111)
 
-    shutil.copyfile(repo / "packaging/manifest.json", package_root / "manifest.json")
-    write_runtime_env(package_root / "config/runtime.env", manifest, target, model_name, model)
-    write_checksums(package_root)
-    print(f"Package directory: {package_root}")
-    if not args.no_zip:
-        zip_path = dist_dir / f"{name}.zip"
-        if zip_path.exists():
-            zip_path.unlink()
-        make_zip(package_root, zip_path)
-        print(f"Package archive: {zip_path}")
+        opencode_info = manifest["opencode"]["artifacts"][opencode_target(target)]
+        opencode_archive = fetch(opencode_info, cache_dir)
+        extract(opencode_archive, runtime_dir / "opencode")
+        opencode_binary = find_binary(runtime_dir / "opencode", "opencode")
+        if os.name != "nt":
+            opencode_binary.chmod(opencode_binary.stat().st_mode | 0o111)
+
+        rg_info = manifest["ripgrep"]["artifacts"][ripgrep_target(target)]
+        rg_archive = fetch(rg_info, cache_dir)
+        extract(rg_archive, runtime_dir / "rg")
+        rg_binary = find_binary(runtime_dir / "rg", "rg")
+        if os.name != "nt":
+            rg_binary.chmod(rg_binary.stat().st_mode | 0o111)
+
+        archive_name = f"{name}.runtime.tar.gz"
+        make_runtime_archive(runtime_dir, package_stage / archive_name)
+        runtime_sha = sha256(package_stage / archive_name)
+        runtime = {"archive": archive_name, "sha256": runtime_sha, "id": runtime_sha[:16]}
+
+        model_path = cache_dir / model["filename"]
+        if not model_path.is_file():
+            download(f"https://huggingface.co/{model['repository']}/resolve/{model['revision']}/{model['filename']}", model_path)
+        verify(model_path, model["sha256"])
+        if model.get("shard_max_size"):
+            output_prefix = package_stage / Path(model["filename"]).stem
+            shards = split_model(model_path, output_prefix, split_binary, model["shard_max_size"])
+        else:
+            shard = package_stage / model["filename"]
+            shutil.copyfile(model_path, shard)
+            shards = [shard]
+
+        for source, relative in launcher_files(repo, target):
+            destination = package_stage / relative
+            shutil.copyfile(source, destination)
+            if os.name != "nt":
+                destination.chmod(destination.stat().st_mode | 0o111)
+
+        write_runtime_env(
+            package_stage / "runtime.env",
+            manifest,
+            target,
+            model_name,
+            model,
+            [shard.name for shard in shards],
+            runtime,
+        )
+        write_release_manifest(
+            package_stage / "manifest.json",
+            manifest,
+            target,
+            name,
+            model_name,
+            model,
+            shards,
+            runtime,
+        )
+        write_checksums(package_stage)
+        shard_sizes = {shard.name: shard.stat().st_size for shard in shards}
+
+        if package_root.exists():
+            shutil.rmtree(package_root)
+        shutil.move(str(package_stage), str(package_root))
+    finally:
+        shutil.rmtree(work_root, ignore_errors=True)
+
+    print(f"Release directory: {package_root}", flush=True)
+    print(f"Runtime archive: {archive_name} ({runtime_sha})", flush=True)
+    for shard in shards:
+        print(f"Model shard: {shard.name} ({shard_sizes[shard.name]} bytes)", flush=True)
     return package_root
 
 
@@ -183,7 +304,6 @@ def main() -> int:
     parser.add_argument("--model", default=next(iter(manifest["models"])))
     parser.add_argument("--cache-dir", default=str(repo / "packaging/cache"))
     parser.add_argument("--dist-dir", default=str(repo / "dist"))
-    parser.add_argument("--no-zip", action="store_true")
     build(parser.parse_args())
     return 0
 
