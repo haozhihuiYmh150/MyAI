@@ -49,10 +49,11 @@ function Start-Llama([string]$backend, [System.IO.FileInfo]$llama, [string]$ngl,
     Set-LlamaLibPath $llama
     $llamaLog = Join-Path $RuntimeRoot "llama-server.log"
     $llamaErr = Join-Path $RuntimeRoot "llama-server.err.log"
-    $cmdArgs = @("-m", $ModelPath, "--alias", $Alias, "-c", "0", "-np", "1", "-ngl", $ngl, "--fit", $fit, "-t", "$Threads")
+    # Start-Process joins ArgumentList with spaces, so preserve quotes around paths.
+    $cmdArgs = @("-m", "`"$ModelPath`"", "--alias", $Alias, "-c", "0", "-np", "1", "-ngl", $ngl, "--fit", $fit, "-t", "$Threads")
     if ($KvType -and $KvType -ne "f16") { $cmdArgs += @("-ctk", $KvType, "-ctv", $KvType) }
     if ($SpecType) { $cmdArgs += @("--spec-type", $SpecType, "--spec-draft-n-max", "$SpecDraftN") }
-    if ($DraftPath) { $cmdArgs += @("--spec-draft-model", $DraftPath) }
+    if ($DraftPath) { $cmdArgs += @("--spec-draft-model", "`"$DraftPath`"") }
     $cmdArgs += @("--host", "127.0.0.1", "--port", "$Port")
     $script:Process = Start-Process -FilePath $llama.FullName -ArgumentList $cmdArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $llamaLog -RedirectStandardError $llamaErr
     $ready = $false

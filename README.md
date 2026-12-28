@@ -1,35 +1,37 @@
 # MyAI
 
-> 离线、便携、双击即用的本地 AI Coding Agent。
+## 把 AI 编程助手装进 U 盘。
 
-MyAI 把 **本地模型、OpenCode 终端 Agent、llama.cpp 和离线运行环境** 打包成一个绿色目录。
+在能联网的电脑上下载一次，把整个文件夹带到内网电脑。**即使断开外网，MyAI 也能在本机读代码、搜索整个项目，并在你确认后修改文件。**
 
-把它复制到 U 盘、内网机器或离线电脑，双击启动器就能使用：**不需要安装 Python/Node，不需要 API Key，不需要外网**。
+不用注册账号、申请 API Key 或安装 Python 和 Node.js。本地推理无需订阅，也不按 Token 收费。
 
-[下载 Release](https://github.com/haozhihuiYmh150/MyAI/releases) · [打包设计](docs/packaging.md) · [模型说明](docs/models.md) · [调研记录](docs/research.md)
+**[下载 Windows x64 版](https://github.com/haozhihuiYmh150/MyAI/releases/tag/v0.1.2-windows-x64) · [下载 Linux x64 版](https://github.com/haozhihuiYmh150/MyAI/releases/tag/v0.1.2-linux-x64)** · [所有版本](https://github.com/haozhihuiYmh150/MyAI/releases)
+
+标准版约 6.6 GB · 支持纯 CPU 运行 · 可自动启用 NVIDIA GPU 加速 · [系统要求](#系统要求)
+
+<!-- 演示 GIF 放到 docs/demo.gif 后，取消下一行的注释。 -->
+<!-- ![断网后启动 MyAI，搜索项目代码并给出修改建议](docs/demo.gif) -->
 
 ---
 
-## 为什么是 MyAI
+## 为什么做 MyAI？
 
-| 特点 | 说明 |
-|---|---|
-| 零安装、绿色便携 | 整个目录复制即用，不写系统安装目录，不依赖本机开发环境 |
-| 离线优先 | 模型、运行时、ripgrep、语法高亮解析器都随包提供 |
-| 无需 API Key | 默认只连接本机 `127.0.0.1` 的 llama.cpp 服务 |
-| GPU 优先、CPU 兜底 | 自动探测 NVIDIA GPU 并尝试 CUDA；不可用或启动失败时自动回退 CPU |
-| 一个目录完成交付 | flat release，模型切片与启动器放在同一目录，适合 U 盘/内网分发 |
-| 面向真实代码工作 | 内置 `read` / `grep` / 文件编辑等 Agent 工具，工作区可配置 |
-| 可审计 | 每次启动有独立日志目录，记录硬件、模型、校验和生命周期信息 |
-| 默认保守 | 只监听本机，写文件/执行命令默认询问，外部目录访问默认询问 |
+我希望在一台连不上外网的电脑上，也能像打开普通软件一样用上 AI 编程助手。
 
-适合的场景：
+在公司内网或实验室里，代码可能不能发给云端服务。自己部署本地模型，又要选模型、配推理服务、接上编程工具。有时直到断网后第一次搜索代码，才发现还缺一个依赖。
 
-- 内网开发机、隔离环境、实验室和个人离线电脑
-- 不允许把代码发送到云端 API 的团队
-- 想把一个可以直接运行的本地 Coding Agent 放进 U 盘的人
+MyAI 把这些准备工作放在打包时完成。**一个目录里就有模型、编程助手、代码搜索工具和常用语言的语法高亮资源。** 换到另一台同平台的电脑，复制目录即可，不用从头配置。没有合适的显卡，也能用 CPU 跑。
 
-它不是一个模型商店、通用聊天客户端或云端 API 套壳。
+## 接手一个陌生项目，从哪里看起？
+
+把项目副本放进 MyAI 包目录下的 `workspace/`，启动后直接问：
+
+> 帮我找到这个项目的启动入口，沿着调用链看看配置文件是怎么加载的。列出关键文件和函数，先不要改代码。
+
+MyAI 可以自己搜索文件、阅读相关代码。你不必先挑出几十个文件，再把它们逐段贴进聊天框。看完分析，还可以接着问：
+
+> 如果配置文件不存在，用户会看到什么？给我一个更清楚的错误提示，先展示修改方案。
 
 ---
 
@@ -37,16 +39,13 @@ MyAI 把 **本地模型、OpenCode 终端 Agent、llama.cpp 和离线运行环�
 
 ### 1. 下载
 
-打开 [Releases](https://github.com/haozhihuiYmh150/MyAI/releases)，选择对应平台，并把该 Release 下的**全部文件下载到同一个目录**：
-
-- Windows x64：`MyAI-Windows-x64`（另有 `MyAI-Windows-x64-DFlash` 变体，是否发布以 Releases 为准）
-- Linux x64：`MyAI-Linux-x64`（另有 `MyAI-Linux-x64-DFlash` 变体，是否发布以 Releases 为准）
-- macOS arm64：已提供启动器和打包配置，但尚未完成真实 macOS 机器验证
+打开上方对应平台的下载页，展开 **Assets**。除 GitHub 自动生成的两个 `Source code` 源码包外，**把同一版本、同一平台的其余文件全部下载到一个目录**，保留原文件名。用 U 盘转移时，把整个目录复制到目标电脑的可写位置。
 
 每个包通常包含：
 
 ```text
-MyAI.bat / MyAI.sh / MyAI.command   # 启动入口
+MyAI.bat + MyAI.ps1                 # Windows 启动文件
+MyAI.sh + MyAI.desktop             # Linux 脚本和桌面入口（旧版只有脚本）
 MyAI-*.runtime.tar.gz               # 首次启动自动解压的运行时
 *.gguf                              # 模型切片（默认 4 片）
 runtime.env                         # 模型入口、版本和资源限制
@@ -56,8 +55,9 @@ SHA256SUMS                          # Release 校验文件
 
 ### 2. 启动
 
-- Windows：双击 `MyAI.bat`
-- Linux：在包目录执行 `./MyAI.sh`（如果没有执行权限：`chmod +x MyAI.sh`）
+- **Windows**：双击 `MyAI.bat`，保留同目录的 `MyAI.ps1`。
+- **Linux 桌面**：如果包中包含 `MyAI.desktop`，将它和 `MyAI.sh` 放在一起。确认来源可信后，右键选择「允许启动」或在属性中允许执行，再双击 `MyAI.desktop`。
+- **Linux 终端**：如果桌面环境不支持该入口、双击打开了文本编辑器，或使用旧版包，在包目录运行 `bash ./MyAI.sh` 即可，无需 `chmod`。
 - macOS：双击 `MyAI.command`（实验性，尚未完成真机验证）
 
 首次启动会把 runtime 解压到本地缓存，之后启动会跳过解压。模型切片保持未压缩，直接从包目录加载。
@@ -170,7 +170,7 @@ CI 流程：
 - 推送 `v*-windows-x64` / `v*-linux-x64` tag：运行 `Publish Release`，构建验证成功后创建 GitHub Release
 - 推荐流程：先 push `main` 等 CI 全绿，再推 tag 发布
 
-详细构建与扁平包格式见 [docs/packaging.md](docs/packaging.md)。
+[打包设计](docs/packaging.md) · [模型说明](docs/models.md) · [调研记录](docs/research.md)
 
 ---
 

@@ -101,7 +101,7 @@ def package_name(platform: str, model_name: str) -> str:
 
 def launcher_files(repo: Path, target: str) -> list[tuple[Path, Path]]:
     if target.startswith("ubuntu"):
-        return [(repo / "launcher/linux/MyAI.sh", Path("MyAI.sh"))]
+        return [(repo / "launcher/linux" / name, Path(name)) for name in ("MyAI.sh", "MyAI.desktop")]
     if target.startswith("macos"):
         return [(repo / "launcher/macos/MyAI.command", Path("MyAI.command"))]
     return [

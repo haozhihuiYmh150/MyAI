@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MyAI
+Comment=Start the local coding assistant
+Icon=utilities-terminal
+Terminal=true
+Categories=Development;
+Exec=bash -c "bash \\"\\$(dirname -- \\"\\$1\\")/MyAI.sh\\" || { rc=\\$?; if [[ -t 0 && -z \\"\\$MYAI_CHECK\\" ]]; then read -r -p 'MyAI failed. Press Enter to close.'; fi; exit \\$rc; }" MyAI %k
