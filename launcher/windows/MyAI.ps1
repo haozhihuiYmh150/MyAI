@@ -281,6 +281,25 @@ try {
     $env:XDG_DATA_HOME = Join-Path $HomeDir ".local\share"
     $env:XDG_CACHE_HOME = Join-Path $HomeDir ".cache"
 
+    $TsSource = Join-Path $RuntimeRoot "runtime\opentui\tree-sitter"
+    $TsCache = Join-Path $env:XDG_DATA_HOME "opentui\tree-sitter"
+    $TsMarker = Join-Path $TsCache ".myai-parsers-id"
+    if (Test-Path $TsSource) {
+        $TsId = if ($EnvMap["MYAI_RUNTIME_ID"]) { $EnvMap["MYAI_RUNTIME_ID"] } else { $RuntimeRoot }
+        $TsCurrent = if (Test-Path $TsMarker) { [System.IO.File]::ReadAllText($TsMarker).Trim() } else { "" }
+        if ($TsCurrent -ne $TsId) {
+            try {
+                New-Item -ItemType Directory -Force -Path (Join-Path $TsCache "languages"), (Join-Path $TsCache "queries") | Out-Null
+                Copy-Item -Path (Join-Path $TsSource "languages\*") -Destination (Join-Path $TsCache "languages") -Recurse -Force
+                Copy-Item -Path (Join-Path $TsSource "queries\*") -Destination (Join-Path $TsCache "queries") -Recurse -Force
+                [System.IO.File]::WriteAllText($TsMarker, "$TsId`n", $Utf8)
+                Log "opentui_parsers_ready"
+            } catch {
+                Log "opentui_parsers_copy_failed"
+            }
+        }
+    }
+
     $OutputLimit = [Math]::Min(4096, [int]($Context / 4))
     $Config = [ordered]@{
         '$schema' = "https://opencode.ai/config.json"
@@ -291,7 +310,7 @@ try {
                 options = [ordered]@{ baseURL = "http://127.0.0.1:$Port/v1" }
                 models = [ordered]@{
                     $Alias = [ordered]@{
-                        name = "Ornith 1.5 9B Q4_K_M"
+                        name = "MyAI-9B"
                         limit = [ordered]@{ context = $Context; output = $OutputLimit }
                     }
                 }

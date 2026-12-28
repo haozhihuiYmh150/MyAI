@@ -29,6 +29,7 @@ MyAI/
     linux/MyAI.sh
   packaging/
     manifest.json
+    opentui-parsers.json
     download.py
     build.py
     verify.py
@@ -50,14 +51,16 @@ python packaging/build.py --target windows-x64-cpu
 
 The builder:
 
-1. Reads pinned versions and URLs from `packaging/manifest.json`.
-2. Downloads llama.cpp, OpenCode CLI, ripgrep and the upstream GGUF model.
+1. Reads pinned versions and URLs from `packaging/manifest.json` and `packaging/opentui-parsers.json`.
+2. Downloads llama.cpp, OpenCode CLI, ripgrep, OpenTUI tree-sitter parsers/queries and the upstream GGUF model.
 3. Verifies every downloaded file with SHA256.
 4. Splits the model with `llama-gguf-split` into shards under the 2 GiB release-asset limit.
-5. Packages the runtime tree into a compressed `*.runtime.tar.gz` archive and records its SHA256 and ID.
+5. Packages the runtime tree, including the OpenTUI tree-sitter cache, into a compressed `*.runtime.tar.gz` archive and records its SHA256 and ID.
 6. Writes a flat platform release directory with launchers, runtime archive, model shards, `runtime.env`, `manifest.json`, and `SHA256SUMS`.
 
 The launcher auto-extracts the runtime archive on first start into a local cache directory and skips extraction on subsequent runs. Model shards stay uncompressed and are loaded directly from the release/USB directory; `llama-server -m` receives the first shard and discovers the rest.
+
+OpenCode's TUI uses bundled parsers only for Markdown/JavaScript/TypeScript; other languages fetch tree-sitter `.wasm` grammars and `.scm` queries from GitHub. The builder preinstalls a pinned common-language set (Python, C, C++, Rust, Go, Java, Kotlin, C#, Bash, JSON, YAML, TOML, Make, Diff, HTML, CSS, XML, Vue, Ruby, PHP, Lua, Scala, Swift) from `packaging/opentui-parsers.json`. The launcher seeds them into `$XDG_DATA_HOME/opentui/tree-sitter` with a runtime-ID marker so the offline runtime never needs to download syntax assets.
 
 ## Output
 
@@ -130,6 +133,7 @@ Implemented:
 - Linux/Windows CPU flat release build and one-click startup check
 - `MYAI_CHECK=agent`: packaged launcher runs OpenCode `read` and `grep` tool smoke tests
 - ripgrep 16.0.0 bundling; launchers add the extracted `rg` directory to `PATH`
+- OpenTUI tree-sitter parser bundling (23 common languages); launchers seed `$XDG_DATA_HOME/opentui/tree-sitter`
 
 Still pending:
 

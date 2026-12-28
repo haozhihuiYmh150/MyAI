@@ -161,6 +161,7 @@ U 盘格式建议 exFAT 或 NTFS。运行时优先复制到本地用户目录，
 
 - OpenCode Desktop 本体和 provider 配置
 - `rg.exe` / `rg`，避免 OpenCode 运行时从 GitHub 下载 ripgrep
+- OpenTUI tree-sitter 常见语言解析器（`.wasm`）与高亮查询（`.scm`），避免 TUI 渲染代码块时联网下载或长时间空白
 - llama.cpp 对应后端和必要的 CUDA runtime
 - 模型 GGUF 和许可证文本
 - Windows VC++ runtime 检测与离线安装包（视目标环境）

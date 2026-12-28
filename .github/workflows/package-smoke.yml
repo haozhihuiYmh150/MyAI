@@ -54,6 +54,10 @@ jobs:
           mkdir -p extracted
           cp -a "dist/${{ matrix.package }}/." extracted/
           "./extracted/MyAI.sh"
+          grep -q '^opentui_parsers_ready$' extracted/logs/*/launcher.log
+          [ "$(find extracted/home/.local/share/opentui/tree-sitter/languages -type f -name '*.wasm' | wc -l)" -eq 23 ]
+          [ "$(find extracted/home/.local/share/opentui/tree-sitter/queries -type f -name '*.scm' | wc -l)" -eq 36 ]
+          [ -f extracted/home/.local/share/opentui/tree-sitter/.myai-parsers-id ]
       - name: Verify flat release and OpenCode read/rg smoke
         if: runner.os == 'Windows'
         shell: powershell
@@ -67,6 +71,10 @@ jobs:
           Copy-Item -Path "dist\${{ matrix.package }}\*" -Destination extracted -Recurse -Force
           & ".\extracted\MyAI.bat"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path "extracted\logs\*\launcher.log" -Pattern '^opentui_parsers_ready$' -Quiet)) { exit 1 }
+          if ((Get-ChildItem "extracted\home\.local\share\opentui\tree-sitter\languages" -Filter *.wasm).Count -ne 23) { exit 1 }
+          if ((Get-ChildItem "extracted\home\.local\share\opentui\tree-sitter\queries" -Filter *.scm).Count -ne 36) { exit 1 }
+          if (-not (Test-Path "extracted\home\.local\share\opentui\tree-sitter\.myai-parsers-id")) { exit 1 }
       - name: Upload package diagnostics
         if: always()
         uses: actions/upload-artifact@v4

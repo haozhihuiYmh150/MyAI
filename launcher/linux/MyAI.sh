@@ -304,6 +304,23 @@ export XDG_DATA_HOME="$HOME_DIR/.local/share"
 export XDG_CACHE_HOME="$HOME_DIR/.cache"
 export XDG_STATE_HOME="$HOME_DIR/.local/state"
 
+TS_SOURCE="$RUNTIME_ROOT/runtime/opentui/tree-sitter"
+TS_CACHE="$XDG_DATA_HOME/opentui/tree-sitter"
+TS_MARKER="$TS_CACHE/.myai-parsers-id"
+if [ -d "$TS_SOURCE" ]; then
+  ts_id="${MYAI_RUNTIME_ID:-$RUNTIME_ROOT}"
+  ts_current="$(cat "$TS_MARKER" 2>/dev/null || true)"
+  if [ "$ts_current" != "$ts_id" ]; then
+    mkdir -p "$TS_CACHE/languages" "$TS_CACHE/queries"
+    if cp -R "$TS_SOURCE/languages/." "$TS_CACHE/languages/" && cp -R "$TS_SOURCE/queries/." "$TS_CACHE/queries/"; then
+      printf '%s\n' "$ts_id" > "$TS_MARKER"
+      log "opentui_parsers_ready"
+    else
+      log "opentui_parsers_copy_failed"
+    fi
+  fi
+fi
+
 OUTPUT_LIMIT=$(( context / 4 < 4096 ? context / 4 : 4096 ))
 cat > "$WORKSPACE/opencode.json" <<EOF
 {
@@ -315,7 +332,7 @@ cat > "$WORKSPACE/opencode.json" <<EOF
       "options": {"baseURL": "http://127.0.0.1:$PORT/v1"},
       "models": {
         "$ALIAS": {
-          "name": "Ornith 1.5 9B Q4_K_M",
+          "name": "MyAI-9B",
           "limit": {"context": $context, "output": $OUTPUT_LIMIT}
         }
       }

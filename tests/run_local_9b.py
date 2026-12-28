@@ -232,7 +232,7 @@ def main() -> int:
                 "name": "My AI local 9B",
                 "options": {"baseURL": f"{base_url}/v1"},
                 "models": {"myai-ornith-9b-q4": {
-                    "name": "Ornith 1.0 9B Q4_K_M",
+                    "name": "MyAI-9B",
                     "limit": {"context": context, "output": min(4096, context // 4)},
                 }},
             }},

@@ -48,6 +48,35 @@ def fetch(info: dict, cache_dir: Path) -> Path:
     return path
 
 
+def load_opentui_parsers(repo: Path, manifest: dict) -> dict:
+    path = repo / "packaging/opentui-parsers.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("opencode_version") != manifest["opencode"]["version"]:
+        raise RuntimeError("OpenTUI parser manifest does not match OpenCode version")
+    if not data.get("languages"):
+        raise RuntimeError("No OpenTUI parser languages configured")
+    return data
+
+
+def install_opentui_parsers(runtime_dir: Path, cache_dir: Path, parser_manifest: dict) -> tuple[int, int]:
+    parser_cache = cache_dir / "opentui-tree-sitter"
+    root = runtime_dir / "opentui" / "tree-sitter"
+    languages_dir = root / "languages"
+    queries_dir = root / "queries"
+    languages_dir.mkdir(parents=True, exist_ok=True)
+    queries_dir.mkdir(parents=True, exist_ok=True)
+    language_count = 0
+    query_count = 0
+    for entry in parser_manifest["languages"].values():
+        wasm = entry["wasm"]
+        shutil.copyfile(fetch(wasm, parser_cache), languages_dir / wasm["filename"])
+        language_count += 1
+        for query in entry.get("queries", []):
+            shutil.copyfile(fetch(query, parser_cache), queries_dir / query["filename"])
+            query_count += 1
+    return language_count, query_count
+
+
 def resolve_platform(target: str, manifest: dict) -> str:
     platforms = manifest["llama_cpp"].get("platforms", {})
     if target in platforms:
@@ -166,6 +195,7 @@ def write_release_manifest(path: Path, manifest: dict, target: str, name: str, m
             "llama_cpp": manifest["llama_cpp"]["version"],
             "opencode": manifest["opencode"]["version"],
             "ripgrep": manifest["ripgrep"]["version"],
+            "opentui_parsers": runtime["opentui_parsers"],
         },
         "model": {
             "name": model_name,
@@ -212,6 +242,7 @@ def build(args: argparse.Namespace) -> Path:
     if model_name not in manifest["models"]:
         raise ValueError(f"Unknown model: {model_name}")
     model = manifest["models"][model_name]
+    opentui_parsers = load_opentui_parsers(repo, manifest)
     cache_dir = Path(args.cache_dir).resolve()
     dist_dir = Path(args.dist_dir).resolve()
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -269,10 +300,20 @@ def build(args: argparse.Namespace) -> Path:
         if os.name != "nt":
             rg_binary.chmod(rg_binary.stat().st_mode | 0o111)
 
+        parser_languages, parser_queries = install_opentui_parsers(runtime_dir, cache_dir, opentui_parsers)
+
         archive_name = f"{name}.runtime.tar.gz"
         make_runtime_archive(runtime_dir, package_stage / archive_name)
         runtime_sha = sha256(package_stage / archive_name)
-        runtime = {"archive": archive_name, "sha256": runtime_sha, "id": runtime_sha[:16]}
+        runtime = {
+            "archive": archive_name,
+            "sha256": runtime_sha,
+            "id": runtime_sha[:16],
+            "opentui_parsers": {
+                "languages": parser_languages,
+                "queries": parser_queries,
+            },
+        }
 
         model_path = cache_dir / model["filename"]
         if not model_path.is_file():
@@ -330,6 +371,7 @@ def build(args: argparse.Namespace) -> Path:
 
     print(f"Release directory: {package_root}", flush=True)
     print(f"Runtime archive: {archive_name} ({runtime_sha})", flush=True)
+    print(f"OpenTUI parsers: {parser_languages} languages, {parser_queries} queries", flush=True)
     for shard in shards:
         print(f"Model shard: {shard.name} ({shard_sizes[shard.name]} bytes)", flush=True)
     return package_root
