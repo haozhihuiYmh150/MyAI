@@ -1,235 +1,182 @@
-# My AI
+# MyAI
 
-> 开源、免费、完全离线、双击即用的本地 AI Agent 工作台。
+> 离线、便携、双击即用的本地 AI Coding Agent。
 
-当前已具备扁平 release 打包、权重切片、运行时自动解压和 Linux/Windows CPU 离线启动脚本；以下为 v0.1 设计目标与当前状态。
+MyAI 把 **本地模型、OpenCode 终端 Agent、llama.cpp 和离线运行环境** 打包成一个绿色目录。
 
-My AI 的目标是把本地大模型和 Agent 工具做成一个可复制、可离线交付的便携包：放到 U 盘或内网目录，复制到目标电脑后双击启动，不需要联网，不需要手敲命令。
+把它复制到 U 盘、内网机器或离线电脑，双击启动器就能使用：**不需要安装 Python/Node，不需要 API Key，不需要外网**。
 
-## 定位
+[下载 Release](https://github.com/haozhihuiYmh150/MyAI/releases) · [打包设计](docs/packaging.md) · [模型说明](docs/models.md) · [调研记录](docs/research.md)
 
-My AI 面向隔离网络、隐私敏感和希望完全控制数据的场景，例如：
+---
 
-- 内网开发机、实验环境和个人离线电脑
-- 不允许调用外部 API 的医院、金融、政企内网机器
-- 需要使用本地模型做代码阅读、文档分析和自动化任务的用户
+## 为什么是 MyAI
 
-它不是：
-
-- 模型商店或模型管理器
-- 又一个聊天应用
-- 依赖云端 API 的 Coding Agent
-- 面向所有硬件的通用推理平台
-
-首版只关注一件事：把一个经过验证的模型、一个 Agent 前端和完整的离线运行时，以最简单的方式交付到目标机器。
-
-## 核心原则
-
-1. **离线优先**：运行时不需要网络，不自动下载模型、ripgrep、LSP、插件或 provider 包。
-2. **单模型确定性**：一个发布包只固定一个模型，不提供运行时模型选择；高级用户可在配置中替换。
-3. **双击即用**：用户只需要复制目录并双击启动器，不进入终端、不输入命令。
-4. **可审计、可控制**：Agent 的能力、权限、日志和退出清理必须清晰。
-5. **保留专业出口**：默认体验极简，同时保留 `advanced/` 配置和 CLI 入口给专业用户。
-
-## 目标架构
-
-```text
-My AI Launcher
-   ├── 校验/复制到本地运行目录
-   ├── 检测系统、GPU、显存和可用内存
-   ├── 启动 llama-server（127.0.0.1，动态端口）
-   ├── 等待健康检查
-   ├── 生成/预置 OpenCode Desktop 本地 provider 配置
-   ├── 启动 OpenCode Desktop
-   └── 退出时关闭子进程、释放显存
-```
-
-组件职责：
-
-| 组件 | 职责 |
+| 特点 | 说明 |
 |---|---|
-| My AI Launcher | 便携入口、环境检测、进程生命周期、配置生成 |
-| llama.cpp `llama-server` | 加载单一 GGUF 模型，提供 OpenAI-compatible API |
-| OpenCode Desktop | Agent GUI、工具调用、文件读写和交互 |
-| 单模型 GGUF | 固定的经过验证的本地模型 |
-| ripgrep / 必要运行时 | OpenCode 离线运行所需工具 |
+| 零安装、绿色便携 | 整个目录复制即用，不写系统安装目录，不依赖本机开发环境 |
+| 离线优先 | 模型、运行时、ripgrep、语法高亮解析器都随包提供 |
+| 无需 API Key | 默认只连接本机 `127.0.0.1` 的 llama.cpp 服务 |
+| GPU 优先、CPU 兜底 | 自动探测 NVIDIA GPU 并尝试 CUDA；不可用或启动失败时自动回退 CPU |
+| 一个目录完成交付 | flat release，模型切片与启动器放在同一目录，适合 U 盘/内网分发 |
+| 面向真实代码工作 | 内置 `read` / `grep` / 文件编辑等 Agent 工具，工作区可配置 |
+| 可审计 | 每次启动有独立日志目录，记录硬件、模型、校验和生命周期信息 |
+| 默认保守 | 只监听本机，写文件/执行命令默认询问，外部目录访问默认询问 |
 
-## 仓库结构
+适合的场景：
 
-仓库只维护源码、脚本、配置模板和文档，不提交运行时二进制或模型权重。
+- 内网开发机、隔离环境、实验室和个人离线电脑
+- 不允许把代码发送到云端 API 的团队
+- 想把一个可以直接运行的本地 Coding Agent 放进 U 盘的人
 
-```text
-MyAI/
-  docs/                 # 调研、模型评测、打包和日志设计
-  launcher/             # 最终用户使用的跨平台启动脚本
-  packaging/            # 开发者使用的联网制作工具
-  config/               # 配置模板
-  tests/                # 本地和离线 smoke test
-  README.md
-```
+它不是一个模型商店、通用聊天客户端或云端 API 套壳。
 
-`packaging/` 负责把 OpenCode、llama.cpp、ripgrep 和声明的模型档位组装成最终扁平 release 目录；模型切片保持未压缩，运行时打包为 `*.runtime.tar.gz` 并在首次启动时自动解压到本地缓存。`dist/` 属于构建输出，不进入 Git。
+---
 
-## 制作与发布
+## 下载与启动
 
-开发者在有网络的环境制作完整离线包，普通用户只接触最终成品：
+### 1. 下载
 
-```text
-Git 仓库 + packaging/
-          ↓
-下载、校验、组装、测试
-          ↓
-dist/MyAI-Windows-x64/
-          ├── 直接复制到 U 盘
-          └── 压缩后上传网盘/GitHub Release
-```
+打开 [Releases](https://github.com/haozhihuiYmh150/MyAI/releases)，选择对应平台，并把该 Release 下的**全部文件下载到同一个目录**：
 
-详细设计见 [docs/packaging.md](docs/packaging.md)，日志约定见 [docs/logging.md](docs/logging.md)。
+- Windows x64：`MyAI-Windows-x64`（另有 `MyAI-Windows-x64-DFlash` 变体，是否发布以 Releases 为准）
+- Linux x64：`MyAI-Linux-x64`（另有 `MyAI-Linux-x64-DFlash` 变体，是否发布以 Releases 为准）
+- macOS arm64：已提供启动器和打包配置，但尚未完成真实 macOS 机器验证
 
-## 发布包形态
-
-每个平台的离线包只在根目录放对应的启动脚本：Windows 用 `MyAI.bat`，macOS 用 `MyAI.command`，Linux 用 `MyAI.sh`。以 Windows 为例：
+每个包通常包含：
 
 ```text
-MyAI/
-  MyAI.bat                       # Windows 双击入口
-  MyAI.ps1
-  MyAI-Windows-x64.runtime.tar.gz # 首次启动自动解压到本地缓存
-  Ornith-1.5-9B-Q4_K_M-00001-of-00004.gguf
-  Ornith-1.5-9B-Q4_K_M-00002-of-00004.gguf
-  Ornith-1.5-9B-Q4_K_M-00003-of-00004.gguf
-  Ornith-1.5-9B-Q4_K_M-00004-of-00004.gguf
-  runtime.env                    # 模型入口切片、版本和资源限制
-  manifest.json                  # 版本、文件校验和、模型切片信息
-  SHA256SUMS
+MyAI.bat / MyAI.sh / MyAI.command   # 启动入口
+MyAI-*.runtime.tar.gz               # 首次启动自动解压的运行时
+*.gguf                              # 模型切片（默认 4 片）
+runtime.env                         # 模型入口、版本和资源限制
+manifest.json                       # 文件校验和与包信息
+SHA256SUMS                          # Release 校验文件
 ```
 
-U 盘格式建议 exFAT 或 NTFS。运行时优先复制到本地用户目录，避免 U 盘速度、只读权限和 exFAT 执行权限问题。
+### 2. 启动
 
-每次启动创建独立的 session 日志目录，硬件报告、模型选型、校验结果、llama-server 和 OpenCode 生命周期日志集中保存在同一处，方便问题追踪。
+- Windows：双击 `MyAI.bat`
+- Linux：在包目录执行 `./MyAI.sh`（如果没有执行权限：`chmod +x MyAI.sh`）
+- macOS：双击 `MyAI.command`（实验性，尚未完成真机验证）
 
-日志只从源头写入常规硬件和生命周期字段，不记录 Prompt、模型回答、文档内容、账号密钥、主机名、用户名、序列号、MAC 地址或完整路径；不会自动上传。详见 [docs/logging.md](docs/logging.md)。
+首次启动会把 runtime 解压到本地缓存，之后启动会跳过解压。模型切片保持未压缩，直接从包目录加载。
 
-## 运行流程
+### 3. 开始使用
 
-1. 开发者在联网环境制作完整离线包，并上传 GitHub Release 或网盘。
-2. 用户下载完整离线包到 U 盘。
-3. 将完整目录复制到目标电脑，双击对应平台的启动脚本。
-4. 启动器检查文件校验和，必要时复制到本地运行目录。
-5. 启动器检测 GPU/显存；选择打包的 CUDA/Vulkan/CPU 后端。
-6. 启动 `llama-server`，只监听 `127.0.0.1`。
-7. 健康检查通过后，自动写入本地模型 provider 配置。
-8. 启动 OpenCode Desktop。
-9. 用户退出时关闭 llama-server 和子进程。
+启动成功后进入 OpenCode 终端界面，在本地工作区里让 Agent 阅读代码、搜索文件或修改项目。模型列表中显示的模型名是 **`MyAI-9B`**。
 
-## 首版范围
+---
 
-首版建议只支持：
+## 系统要求
 
-- Windows、macOS、Linux 的脚本入口，优先验证 Windows x64
-- NVIDIA GPU 优先，CPU 兜底
-- OpenCode Desktop GUI
-- 一个固定的、支持 tool calling 的本地模型
-- 纯文本、Markdown、代码文件的分析和编辑
-- 可选 PDF 文本提取
+| 项目 | 建议 |
+|---|---|
+| 系统 | Windows x64 / Linux x64；macOS 暂未充分验证 |
+| 内存 | 建议至少 16GB 可用内存 |
+| 磁盘 | 至少 8GB 可用空间 |
+| GPU | 可选；NVIDIA GPU 建议至少 8GB 显存，自动尝试 CUDA |
+| CPU | 可运行，但速度明显慢于 GPU |
+| 首次启动 | 需要先解压 runtime，耗时比后续启动长 |
 
-暂不承诺：
+Linux CUDA 运行时需要 glibc 2.38+；更老的系统会自动记录 `cuda_unavailable` 并回退 CPU。
 
-- 扫描件 OCR
-- 复杂 Word/Excel 排版还原
-- 直接操作医院/金融核心业务系统
-- 所有显卡和模型的开箱即用
-- 医疗、金融合规认证
+---
 
-## 硬件与模型策略
+## 包内有什么
 
-运行时只有一个模型；发布时可以根据硬件档位准备不同包，但启动器自动选择，不让用户选择：
+| 组件 | 作用 |
+|---|---|
+| MyAI Launcher | 检查环境、解压 runtime、启动/清理 llama-server、生成 OpenCode 配置 |
+| llama.cpp `llama-server` | 加载本地 GGUF 模型，提供 OpenAI-compatible 接口 |
+| OpenCode | 终端 Agent 界面，提供 read/grep/编辑等工具 |
+| 本地模型 | 默认固定为 `MyAI-9B`，发布包不提供运行时模型商店 |
+| ripgrep | 离线代码搜索，避免 OpenCode 运行时临时下载 |
+| OpenTUI tree-sitter 资源 | 常用代码语言的离线语法高亮解析器和高亮查询 |
 
-| 档位 | 目标硬件 | 示例模型档位 |
-|---|---|---|
-| 通用/CPU | CPU、8～12GB 内存 | 7B/8B Q4_K_M |
-| GPU 标准版 | 12GB+ 显存 | 8B 较高量化或 14B Q4 |
-| GPU 高配版 | 24GB+ 显存 | 27B/35B MoE Q4 |
+### DFlash 变体
 
-第一版建议选一个 7B/8B Q4_K_M 的 agentic/coding 模型，保证 CPU 可兜底，同时在 3060/5090 上可用。具体模型需经过工具调用和长上下文测试后再固定。
+打包工具支持独立的 DFlash 变体包，使用 DFlash draft 进行推测解码；CI 已覆盖 Linux/Windows 构建与启动测试。是否更快取决于硬件、上下文和任务类型，普通包保持默认 MTP 配置。
 
-候选模型、量化体积、评测矩阵和最终选择记录见 [docs/models.md](docs/models.md)。
+---
 
-## 离线与依赖处理
+## 离线与隐私
 
-离线包必须预先处理：
+MyAI 默认把运行时和外部网络隔离：
 
-- OpenCode Desktop 本体和 provider 配置
-- `rg.exe` / `rg`，避免 OpenCode 运行时从 GitHub 下载 ripgrep
-- OpenTUI tree-sitter 常见语言解析器（`.wasm`）与高亮查询（`.scm`），避免 TUI 渲染代码块时联网下载或长时间空白
-- llama.cpp 对应后端和必要的 CUDA runtime
-- 模型 GGUF 和许可证文本
-- Windows VC++ runtime 检测与离线安装包（视目标环境）
-- 关闭或显式处理自动更新、遥测、LSP 自动下载、插件/MCP 在线安装
-
-不能假设“把二进制放进 U 盘就完全离线可用”，需要在断网机器上做完整启动测试。
-
-## 安全默认值
-
-Agent 可以执行 Shell 和修改文件，必须默认保守：
-
+- 模型、`llama-server`、OpenCode、ripgrep、tree-sitter 语言资源均随包提供
+- 启动器在启动前设置本机 NO_PROXY，并避免依赖外网下载
+- Agent 配置默认只启用本地 `llama.cpp` provider
 - `llama-server` 只监听 `127.0.0.1`
-- 默认限制在工作目录
-- 写文件和执行命令前确认
-- 不静默访问网络
-- 清晰记录启动、退出和 Agent 操作日志
-- 不绕过企业 AppLocker/WDAC/EDR 策略
+- 默认权限：`read` 允许，其他操作和外部目录访问默认询问
 
-## 路线图
+注意：首次启动需要准备好完整包；CPU 模式速度有限；“离线可用”不等于对所有模型/硬件/插件生态做兼容性承诺。
 
-### M0 文档与仓库
+### 日志
 
-- 产品定位、调研报告、基础目录结构
-- 制作环境和运行环境分离
-- `docs/packaging.md` 记录离线包制作和分发方案
-- 许可证和第三方依赖清单
+每次启动创建独立 session 日志，记录硬件、后端选择、版本、校验和生命周期信息。日志不会记录 Prompt、模型回答、文档内容、密钥、主机名、用户名、序列号、MAC 地址或完整路径，也不会自动上传。详见 [docs/logging.md](docs/logging.md)。
 
-### M1 Windows 离线 MVP
+---
 
-- 本地 packaging builder：下载、校验、组装完整离线包
-- Windows 启动器：检测、启动 llama-server、启动 OpenCode Desktop、退出清理
-- 单模型离线包
-- 断网虚拟机 smoke test
-- 发布包 SHA256 和基础使用说明
+## 当前状态
 
-### M2 文档与代码工作流
+已验证：
 
-- 预置 Agent 配置和常用任务模板
-- PDF 文本提取
-- 基础权限和工作区限制
-- 日志与错误提示
+- Linux x64 / Windows x64 flat release 构建与启动
+- CPU + CUDA 双后端打包，GPU 失败自动回退 CPU
+- 四个 CI 包：默认 Linux/Windows + DFlash Linux/Windows
+- OpenCode `read` / `grep` 工具 smoke test
+- 离线预置 23 种常用语言的 OpenTUI tree-sitter 解析器
+- 模型列表显示名统一为 `MyAI-9B`
+- 模型按 <2GiB 切片，启动器自动加载首个切片并发现其余切片
 
-### M3 分发质量
+暂未完成/不承诺：
 
-- Windows 代码签名
-- GitHub Actions 构建和真实环境 smoke test
-- 版本校验、许可证清单、可复现构建说明
+- macOS Metal 真机验证
+- Windows 完整交互式 TUI/桌面体验的长期稳定性验证
+- 所有显卡和所有模型的开箱即用
+- 扫描件 OCR、复杂 Office 排版还原、行业合规认证
+- CUDA 12.8 glibc 2.38+ 以外老系统的 GPU 加速
 
-### M4 跨平台分发优化
+---
 
-- Linux AppImage/打包脚本
-- macOS 签名/公证或明确的 Gatekeeper 说明
+## 给开发者
 
-## 调研摘要
+仓库只保存源码、脚本、配置和文档；模型和运行时二进制作为 Release 产物生成，不提交到 Git。
 
-详细的场景分析、Hugging Face 观察和其他项目调研见 [docs/research.md](docs/research.md)。
+```text
+MyAI/
+  launcher/              # 三平台启动器
+  packaging/             # 下载、校验、切片、打包
+    manifest.json
+    opentui-parsers.json
+    build.py
+  docs/                  # 打包、研究、模型、日志等文档
+  tests/                 # 本地 smoke test
+  .github/workflows/     # 离线包测试与 Release 流程
+```
 
-当前结论：
+本地构建示例：
 
-- U 盘本地 AI 和便携 Coding Agent 都有邻近项目，但“OpenCode Desktop + llama.cpp + 完全离线单模型 + 双击即用”还没有明显的主流占位。
-- 现有便携项目大多偏聊天、Ollama 或功能堆叠的 AI Studio，且很多首次运行仍需联网准备。
-- 最值得参考的实现细节来自 `Uncensored-Local-Studio` 和 `portable-ai`，具体见调研文档。
+```bash
+python packaging/build.py --target ubuntu-x64 --model ornith-9b-q4
+python packaging/build.py --target windows-x64-cpu --model ornith-9b-q4
+python packaging/build.py --target ubuntu-x64 --model ornith-9b-q4-dflash
+```
+
+CI 流程：
+
+- push 到 `main` 或 PR：自动运行 `Real CPU Smoke` 和 `Offline Package Smoke`
+- 推送 `v*-windows-x64` / `v*-linux-x64` tag：运行 `Publish Release`，构建验证成功后创建 GitHub Release
+- 推荐流程：先 push `main` 等 CI 全绿，再推 tag 发布
+
+详细构建与扁平包格式见 [docs/packaging.md](docs/packaging.md)。
+
+---
 
 ## 许可证
 
+- MyAI 自身许可证待定
 - llama.cpp：MIT
 - OpenCode：MIT
-- 具体模型权重：单独遵循模型许可证，需在发布前确认
-- 第三方参考项目：只参考设计和实现思路，不直接复制不兼容许可证的代码
-
-My AI 自身的许可证待定。
+- 第三方运行时和模型权重遵循各自许可证；发布前需保留对应许可证与 notices
