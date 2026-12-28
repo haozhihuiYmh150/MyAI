@@ -39,6 +39,18 @@ jobs:
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/MyAI-Windows-x64/* \
             --generate-notes --title "MyAI ${GITHUB_REF_NAME}"
+      - name: Upload release diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: myai-release-diagnostics-${{ github.ref_name }}
+          path: |
+            extracted/logs/**/hardware.json
+            extracted/logs/**/selection.json
+            extracted/logs/**/versions.json
+            extracted/logs/**/launcher.log
+            extracted/logs/**/error.json
+          if-no-files-found: ignore
 
   linux:
     if: endsWith(github.ref_name, '-linux-x64')
@@ -68,3 +80,15 @@ jobs:
         run: |
           gh release create "${GITHUB_REF_NAME}" dist/MyAI-Linux-x64/* \
             --generate-notes --title "MyAI ${GITHUB_REF_NAME}"
+      - name: Upload release diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: myai-release-diagnostics-${{ github.ref_name }}
+          path: |
+            extracted/logs/**/hardware.json
+            extracted/logs/**/selection.json
+            extracted/logs/**/versions.json
+            extracted/logs/**/launcher.log
+            extracted/logs/**/error.json
+          if-no-files-found: ignore

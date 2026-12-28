@@ -190,7 +190,15 @@ $BestFree = 0.0
 if ($LlamaGpu) {
     $HasCuda = [bool](Get-ChildItem -Path (Split-Path -Parent $LlamaGpu.FullName) -Recurse -File -Filter "ggml-cuda.dll" -ErrorAction SilentlyContinue | Select-Object -First 1)
     if ($HasCuda) {
-        $lines = & nvidia-smi --query-gpu=index,memory.free --format=csv,noheader,nounits 2>$null
+        $NvidiaSmi = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+        $lines = @()
+        if ($NvidiaSmi) {
+            try {
+                $lines = @(& $NvidiaSmi.Source --query-gpu=index,memory.free --format=csv,noheader,nounits 2>$null)
+            } catch {
+                $lines = @()
+            }
+        }
         foreach ($line in $lines) {
             $parts = $line -split ','
             if ($parts.Count -ge 2) {
