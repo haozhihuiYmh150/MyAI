@@ -52,6 +52,7 @@ function Start-Llama([string]$backend, [System.IO.FileInfo]$llama, [string]$ngl,
     $cmdArgs = @("-m", $ModelPath, "--alias", $Alias, "-c", "0", "-np", "1", "-ngl", $ngl, "--fit", $fit, "-t", "$Threads")
     if ($KvType -and $KvType -ne "f16") { $cmdArgs += @("-ctk", $KvType, "-ctv", $KvType) }
     if ($SpecType) { $cmdArgs += @("--spec-type", $SpecType, "--spec-draft-n-max", "$SpecDraftN") }
+    if ($DraftPath) { $cmdArgs += @("--spec-draft-model", $DraftPath) }
     $cmdArgs += @("--host", "127.0.0.1", "--port", "$Port")
     $script:Process = Start-Process -FilePath $llama.FullName -ArgumentList $cmdArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $llamaLog -RedirectStandardError $llamaErr
     $ready = $false
@@ -98,6 +99,7 @@ $MinVram = if ($EnvMinVram) { [double]$EnvMinVram } elseif ($EnvMap["MYAI_MIN_VR
 $KvType = if ($EnvKvType) { $EnvKvType } else { $EnvMap["MYAI_KV_CACHE_TYPE"] }
 $SpecType = $EnvMap["MYAI_SPEC_TYPE"]
 $SpecDraftN = if ($EnvMap["MYAI_SPEC_DRAFT_N_MAX"]) { $EnvMap["MYAI_SPEC_DRAFT_N_MAX"] } else { "3" }
+$SpecDraftModel = $EnvMap["MYAI_SPEC_DRAFT_MODEL"]
 
 if ($EnvMap["MYAI_MODEL_SHARDS"]) {
     foreach ($shard in $EnvMap["MYAI_MODEL_SHARDS"].Split(",")) {
@@ -105,6 +107,11 @@ if ($EnvMap["MYAI_MODEL_SHARDS"]) {
     }
 }
 if (-not (Test-Path $ModelPath)) { Fail "MODEL_MISSING" }
+$DraftPath = ""
+if ($SpecDraftModel) {
+    $DraftPath = Join-Path $ModelRoot $SpecDraftModel
+    if (-not (Test-Path $DraftPath)) { Fail "DRAFT_MODEL_MISSING" }
+}
 
 if ((Test-Path (Join-Path $Root "runtime\llama")) -and (Test-Path (Join-Path $Root "runtime\opencode")) -and (Test-Path (Join-Path $Root "runtime\rg"))) {
     $RuntimeRoot = $Root

@@ -141,7 +141,14 @@ My AI 选择 llama.cpp 的原因：
 
 结论：定位最接近，但基本只是概念/落地页，不能作为技术参考。
 
-### 4.4 其他邻近项目
+### 4.4 strata-relic
+
+- 链接：https://github.com/KyokoTanaami/strata-relic
+- MIT；Strata 的 CUDA 分支，目标是在 12GB RTX 3060 上跑 Qwen4-35B-A3B
+- 技术点：VRAM/RAM/SSD 分层、DFlash2 block/tree 验证、suffix copy、exact low-bit kernel
+- 详细记录见 `docs/strata-relic.md`；暂不迁移，等 DFlash/DFlash2 实验后再评估
+
+### 4.5 其他邻近项目
 
 | 项目 | 观察 |
 |---|---|

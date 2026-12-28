@@ -58,13 +58,16 @@ def resolve_platform(target: str, manifest: dict) -> str:
     return target
 
 
-def package_name(platform: str) -> str:
+def package_name(platform: str, model_name: str) -> str:
     names = {
         "ubuntu-x64": "MyAI-Linux-x64",
         "macos-arm64": "MyAI-macOS-arm64",
         "windows-x64-cpu": "MyAI-Windows-x64",
     }
-    return names[platform]
+    name = names[platform]
+    if model_name.endswith("-dflash"):
+        name += "-DFlash"
+    return name
 
 
 def launcher_files(repo: Path, target: str) -> list[tuple[Path, Path]]:
@@ -145,6 +148,8 @@ def write_runtime_env(
     if model.get("spec_type"):
         values["MYAI_SPEC_TYPE"] = model["spec_type"]
         values["MYAI_SPEC_DRAFT_N_MAX"] = model.get("spec_draft_n_max", 3)
+    if model.get("draft"):
+        values["MYAI_SPEC_DRAFT_MODEL"] = model["draft"]["filename"]
     path.write_text("".join(f"{key}={value}\n" for key, value in values.items()), encoding="utf-8")
 
 
@@ -179,6 +184,7 @@ def write_release_manifest(path: Path, manifest: dict, target: str, name: str, m
             "kv_cache_type": model.get("kv_cache_type", "q8_0"),
             "spec_type": model.get("spec_type"),
             "spec_draft_n_max": model.get("spec_draft_n_max"),
+            "draft": model.get("draft"),
         },
     }
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -211,7 +217,7 @@ def build(args: argparse.Namespace) -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     dist_dir.mkdir(parents=True, exist_ok=True)
 
-    name = package_name(platform)
+    name = package_name(platform, model_name)
     package_root = dist_dir / name
     work_root = Path(tempfile.mkdtemp(prefix=f".{name}-", dir=str(dist_dir)))
     runtime_dir = work_root / "runtime"
@@ -279,6 +285,14 @@ def build(args: argparse.Namespace) -> Path:
             shard = package_stage / model["filename"]
             shutil.copyfile(model_path, shard)
             shards = [shard]
+
+        draft = model.get("draft")
+        if draft:
+            draft_path = cache_dir / draft["filename"]
+            if not draft_path.is_file():
+                download(f"https://huggingface.co/{draft['repository']}/resolve/{draft['revision']}/{draft['filename']}", draft_path)
+            verify(draft_path, draft["sha256"])
+            shutil.copyfile(draft_path, package_stage / draft["filename"])
 
         for source, relative in launcher_files(repo, platform):
             destination = package_stage / relative

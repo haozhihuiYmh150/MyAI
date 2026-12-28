@@ -14,6 +14,28 @@
       "spec_type": "draft-mtp",
       "spec_draft_n_max": 3,
       "shard_max_size": "1700M"
+    },
+    "ornith-9b-q4-dflash": {
+      "repository": "ornith-ai/Ornith-1.5-9B-GGUF",
+      "revision": "abdd624b12ebf020b767fff532ff44fe552b28c3",
+      "filename": "Ornith-1.5-9B-Q4_K_M.gguf",
+      "sha256": "70c112196e0b7023803c9762752e46d29e612a92c83f995bc3ba1ceb07e8fab6",
+      "size": 5780090816,
+      "min_dram_gb": 16,
+      "cpu_min_dram_gb": 7,
+      "min_vram_gb": 8,
+      "min_free_disk_gb": 8,
+      "kv_cache_type": "q8_0",
+      "spec_type": "draft-dflash",
+      "spec_draft_n_max": 8,
+      "shard_max_size": "1700M",
+      "draft": {
+        "repository": "aminya/Ornith-1.5-9B-DFlash-GGUF",
+        "revision": "92f11ebd8f39903c8a5bbe1014c01aa20c8a0c01",
+        "filename": "Ornith-1.5-9B-DFlash-Q4_K_M.gguf",
+        "sha256": "6e982d27fcc4f9f5fd9fa38f13cbfd067c5ef503d51dff9fd190223367ff7c0d",
+        "size": 765960448
+      }
     }
   },
   "llama_cpp": {

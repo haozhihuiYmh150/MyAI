@@ -11,33 +11,44 @@ permissions:
 
 jobs:
   package:
-    name: build package + one-click startup (${{ matrix.os }})
+    name: build package + one-click startup (${{ matrix.package }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
-      max-parallel: 1
+      max-parallel: 2
       matrix:
         include:
           - os: ubuntu-22.04
             target: ubuntu-x64
             package: MyAI-Linux-x64
+            model: ornith-9b-q4
           - os: windows-2022
             target: windows-x64-cpu
             package: MyAI-Windows-x64
+            model: ornith-9b-q4
+          - os: ubuntu-22.04
+            target: ubuntu-x64
+            package: MyAI-Linux-x64-DFlash
+            model: ornith-9b-q4-dflash
+          - os: windows-2022
+            target: windows-x64-cpu
+            package: MyAI-Windows-x64-DFlash
+            model: ornith-9b-q4-dflash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Build flat offline release directory
-        run: python packaging/build.py --target ${{ matrix.target }}
+        run: python packaging/build.py --target ${{ matrix.target }} --model ${{ matrix.model }}
       - name: Verify flat release and OpenCode read/rg smoke
         if: runner.os == 'Linux'
         shell: bash
         env:
           MYAI_CHECK: "agent"
           MYAI_MIN_DRAM_GB: "8"
+          MYAI_THREADS: "2"
           MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
         run: |
           mkdir -p extracted
@@ -49,6 +60,7 @@ jobs:
         env:
           MYAI_CHECK: "agent"
           MYAI_MIN_DRAM_GB: "8"
+          MYAI_THREADS: "2"
           MYAI_RUNTIME_DIR: ${{ runner.temp }}\myai-runtime
         run: |
           New-Item -ItemType Directory -Force -Path extracted | Out-Null
@@ -59,7 +71,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: myai-package-diagnostics-${{ matrix.os }}
+          name: myai-package-diagnostics-${{ matrix.package }}
           path: |
             extracted/logs/**/hardware.json
             extracted/logs/**/selection.json

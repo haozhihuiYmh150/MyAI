@@ -89,6 +89,11 @@ if [ -n "${MYAI_MODEL_SHARDS:-}" ]; then
     [ -f "$MODEL_ROOT/$shard" ] || fail "MODEL_MISSING"
   done
 fi
+DRAFT_MODEL=""
+if [ -n "${MYAI_SPEC_DRAFT_MODEL:-}" ]; then
+  DRAFT_MODEL="$MODEL_ROOT/$MYAI_SPEC_DRAFT_MODEL"
+  [ -f "$DRAFT_MODEL" ] || fail "DRAFT_MODEL_MISSING"
+fi
 
 LLAMA_CPU="$(find_one "$RUNTIME_ROOT/runtime/llama-cpu" llama-server)"
 LLAMA_GPU="$(find_one "$RUNTIME_ROOT/runtime/llama-cuda" llama-server)"
@@ -232,6 +237,9 @@ start_llama() {
   fi
   if [ -n "$SPEC_TYPE" ]; then
     cmd+=(--spec-type "$SPEC_TYPE" --spec-draft-n-max "$SPEC_N")
+  fi
+  if [ -n "$DRAFT_MODEL" ]; then
+    cmd+=(--spec-draft-model "$DRAFT_MODEL")
   fi
   cmd+=(--host 127.0.0.1 --port "$PORT")
   "${cmd[@]}" >"$LLAMA_LOG" 2>&1 &
