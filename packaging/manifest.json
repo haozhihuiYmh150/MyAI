@@ -8,7 +8,7 @@
       "size": 5780090816,
       "min_dram_gb": 16,
       "cpu_min_dram_gb": 7,
-      "min_vram_gb": 16,
+      "min_vram_gb": 8,
       "min_free_disk_gb": 8,
       "kv_cache_type": "q8_0",
       "spec_type": "draft-mtp",
@@ -18,6 +18,19 @@
   },
   "llama_cpp": {
     "version": "b11418",
+    "platforms": {
+      "ubuntu-x64": {
+        "cpu": "ubuntu-x64",
+        "gpu": "ubuntu-x64-cuda-12.8"
+      },
+      "windows-x64-cpu": {
+        "cpu": "windows-x64-cpu",
+        "gpu": "windows-x64-cuda-12.4"
+      },
+      "macos-arm64": {
+        "metal": "macos-arm64"
+      }
+    },
     "artifacts": {
       "ubuntu-x64": {
         "filename": "llama-b11418-bin-ubuntu-x64.tar.gz",

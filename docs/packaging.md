@@ -109,8 +109,12 @@ The launcher probes CPU, available DRAM and GPU memory before starting llama.cpp
 
 - CPU threads are capped at half the logical cores and at most 16.
 - The RAM budget is at most 75% of available memory and leaves at least 2 GB free.
+- Each platform release carries both GPU and CPU llama.cpp runtimes: Linux/Windows include `llama-cuda` + `llama-cpu`; macOS includes `llama-metal` (used with CPU fallback).
+- The launcher probes the GPU backend first (CUDA on Linux/Windows, Metal on macOS). It tries GPU when an NVIDIA GPU with at least 8 GiB free VRAM is available; `-ngl auto --fit on` enables mixed CPU/GPU offload.
 - A single NVIDIA GPU with the most free VRAM is selected when it meets the model minimum; `CUDA_VISIBLE_DEVICES` restricts llama.cpp to that GPU.
-- The Linux CUDA 12.8 and Windows CUDA 12.4 llama.cpp assets include separately pinned `cudart` archives and SHA256 values in `packaging/manifest.json`. The Linux CUDA build requires glibc 2.38+; older systems automatically fall back to the CPU runtime.
+- Linux CUDA 12.8 requires glibc 2.38+. Older systems log `cuda_unavailable` and fall back to the bundled CPU runtime.
+- If GPU startup fails or the GPU cannot be used, the launcher retries with the CPU runtime (`-ngl 0 --fit off`).
+- The Linux CUDA 12.8 and Windows CUDA 12.4 llama.cpp artifacts include separately pinned `cudart` archives and SHA256 values in `packaging/manifest.json`.
 
 ## Current Status
 
@@ -120,6 +124,8 @@ Implemented:
 - Linux/macOS shell launchers and Windows batch/PowerShell launchers
 - Flat platform release directory with `SHA256SUMS` and resolved `manifest.json`
 - Sharded GGUF output (`llama-gguf-split`) and shard loading in launchers
+- Unified per-platform release with CPU + CUDA runtime (Linux/Windows) and Metal + CPU fallback (macOS)
+- GPU probe with `-ngl auto --fit on` mixed offload and CPU fallback
 - Compressed runtime archive with launcher auto-extraction to local cache
 - Linux/Windows CPU flat release build and one-click startup check
 - `MYAI_CHECK=agent`: packaged launcher runs OpenCode `read` and `grep` tool smoke tests

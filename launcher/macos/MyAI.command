@@ -21,7 +21,7 @@ fi
 : "${MYAI_MODEL_FILENAME:?missing runtime.env}"
 ALIAS="${MYAI_MODEL_ALIAS:-myai-ornith-9b-q4}"
 MIN_DRAM="${ENV_MIN_DRAM:-${MYAI_MIN_DRAM_GB:-16}}"
-MIN_VRAM="${ENV_MIN_VRAM:-${MYAI_MIN_VRAM_GB:-16}}"
+MIN_VRAM="${ENV_MIN_VRAM:-${MYAI_MIN_VRAM_GB:-8}}"
 KV_TYPE="${ENV_KV:-${MYAI_KV_CACHE_TYPE:-}}"
 SPEC_TYPE="${MYAI_SPEC_TYPE:-}"
 SPEC_N="${MYAI_SPEC_DRAFT_N_MAX:-3}"
@@ -60,7 +60,11 @@ else
       rm -rf "$tmp_runtime"
       fail "RUNTIME_EXTRACT_FAILED"
     fi
-    if [ ! -d "$tmp_runtime/runtime/llama" ] || [ ! -d "$tmp_runtime/runtime/opencode" ] || [ ! -d "$tmp_runtime/runtime/rg" ]; then
+    if [ ! -d "$tmp_runtime/runtime/opencode" ] || [ ! -d "$tmp_runtime/runtime/rg" ]; then
+      rm -rf "$tmp_runtime"
+      fail "RUNTIME_EXTRACT_FAILED"
+    fi
+    if [ ! -d "$tmp_runtime/runtime/llama-cpu" ] && [ ! -d "$tmp_runtime/runtime/llama-cuda" ] && [ ! -d "$tmp_runtime/runtime/llama-metal" ] && [ ! -d "$tmp_runtime/runtime/llama" ]; then
       rm -rf "$tmp_runtime"
       fail "RUNTIME_EXTRACT_FAILED"
     fi
@@ -86,10 +90,28 @@ if [ -n "${MYAI_MODEL_SHARDS:-}" ]; then
   done
 fi
 
-LLAMA="$(find_one "$RUNTIME_ROOT/runtime/llama" llama-server)"
+LLAMA_CPU="$(find_one "$RUNTIME_ROOT/runtime/llama-cpu" llama-server)"
+LLAMA_GPU="$(find_one "$RUNTIME_ROOT/runtime/llama-cuda" llama-server)"
+if [ "$(uname -s)" = "Darwin" ]; then
+  METAL="$(find_one "$RUNTIME_ROOT/runtime/llama-metal" llama-server)"
+  if [ -n "$METAL" ]; then
+    LLAMA_GPU="$METAL"
+    LLAMA_CPU="$METAL"
+  fi
+fi
+if [ -z "$LLAMA_CPU" ] && [ -z "$LLAMA_GPU" ]; then
+  LEGACY="$(find_one "$RUNTIME_ROOT/runtime/llama" llama-server)"
+  if [ -n "$LEGACY" ]; then
+    LLAMA_CPU="$LEGACY"
+    if find "$RUNTIME_ROOT/runtime/llama" -type f \( -name 'libggml-cuda.so*' -o -name 'ggml-cuda.dll' \) -print -quit 2>/dev/null | grep -q .; then
+      LLAMA_GPU="$LEGACY"
+    fi
+  fi
+fi
+[ -n "$LLAMA_CPU" ] || [ -n "$LLAMA_GPU" ] || fail "LLAMA_MISSING"
+[ -n "$LLAMA_CPU" ] || LLAMA_CPU="$LLAMA_GPU"
 OPENCODE="$(find_one "$RUNTIME_ROOT/runtime/opencode" opencode)"
 RG="$(find_one "$RUNTIME_ROOT/runtime/rg" rg)"
-[ -n "$LLAMA" ] || fail "LLAMA_MISSING"
 [ -n "$OPENCODE" ] || fail "OPENCODE_MISSING"
 [ -n "$RG" ] || fail "RIPGREP_MISSING"
 
@@ -113,30 +135,41 @@ fi
 [ -n "$AVAIL_GB" ] || AVAIL_GB=0
 if awk -v a="$AVAIL_GB" -v m="$MIN_DRAM" 'BEGIN{exit !((a*0.75 < m) || (a < m))}'; then fail "INSUFFICIENT_DRAM"; fi
 
-HAS_CUDA=0
-if find "$RUNTIME_ROOT/runtime/llama" -type f \( -name 'libggml-cuda.so*' -o -name 'ggml-cuda.dll' \) -print -quit 2>/dev/null | grep -q .; then HAS_CUDA=1; fi
-NGL=0
+GPU_MODE=""
 GPU_INDEX=""
 BEST_FREE=0
-if [ "$HAS_CUDA" -eq 1 ]; then
-  if [ "$(uname -s)" = "Linux" ]; then
-    GLIBC="$(ldd --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+$' || true)"
-    if [ -n "$GLIBC" ] && ! awk -v v="$GLIBC" 'BEGIN{split(v,a,"."); exit !(a[1]>2 || (a[1]==2 && a[2]>=38))}'; then
-      fail "CUDA_GLIBC_TOO_OLD"
-    fi
-  fi
-  GPU_INFO="$(nvidia-smi --query-gpu=index,memory.free --format=csv,noheader,nounits 2>/dev/null || true)"
-  while IFS=, read -r idx free; do
-    idx="$(printf '%s' "$idx" | tr -d ' ')"
-    free="$(printf '%s' "$free" | tr -d ' ')"
-    case "$free" in ''|*[!0-9]*) continue;; esac
-    if [ "$free" -gt "$BEST_FREE" ]; then BEST_FREE="$free"; GPU_INDEX="$idx"; fi
-  done <<< "$GPU_INFO"
-  if [ -n "$GPU_INDEX" ] && awk -v f="$BEST_FREE" -v m="$MIN_VRAM" 'BEGIN{exit !(f/1024 >= m)}'; then
-    NGL=-1
-    export CUDA_VISIBLE_DEVICES="$GPU_INDEX"
+if [ -n "$LLAMA_GPU" ]; then
+  if [ "$(uname -s)" = "Darwin" ]; then
+    GPU_MODE="metal"
   else
-    fail "CUDA_UNAVAILABLE"
+    HAS_CUDA=0
+    if find "$(dirname "$LLAMA_GPU")" -type f \( -name 'libggml-cuda.so*' -o -name 'ggml-cuda.dll' \) -print -quit 2>/dev/null | grep -q .; then HAS_CUDA=1; fi
+    if [ "$HAS_CUDA" -eq 1 ]; then
+      CUDA_OK=1
+      if [ "$(uname -s)" = "Linux" ]; then
+        GLIBC="$(ldd --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+$' || true)"
+        if [ -n "$GLIBC" ] && ! awk -v v="$GLIBC" 'BEGIN{split(v,a,"."); exit !(a[1]>2 || (a[1]==2 && a[2]>=38))}'; then
+          CUDA_OK=0
+        fi
+      fi
+      if [ "$CUDA_OK" -eq 1 ]; then
+        GPU_INFO="$(nvidia-smi --query-gpu=index,memory.free --format=csv,noheader,nounits 2>/dev/null || true)"
+        while IFS=, read -r idx free; do
+          idx="$(printf '%s' "$idx" | tr -d ' ')"
+          free="$(printf '%s' "$free" | tr -d ' ')"
+          case "$free" in ''|*[!0-9]*) continue;; esac
+          if [ "$free" -gt "$BEST_FREE" ]; then BEST_FREE="$free"; GPU_INDEX="$idx"; fi
+        done <<< "$GPU_INFO"
+        if [ -n "$GPU_INDEX" ] && awk -v f="$BEST_FREE" -v m="$MIN_VRAM" 'BEGIN{exit !(f/1024 >= m)}'; then
+          GPU_MODE="cuda"
+        fi
+      fi
+      if [ "$GPU_MODE" != "cuda" ]; then
+        GPU_INDEX=""
+        BEST_FREE=0
+        log "cuda_unavailable"
+      fi
+    fi
   fi
 fi
 
@@ -148,26 +181,79 @@ cat > "$SESSION/hardware.json" <<EOF
   "gpu": {"selected_index": ${GPU_INDEX:-null}, "free_vram_gb": $(awk -v f="$BEST_FREE" 'BEGIN{printf "%.2f", f/1024}')}
 }
 EOF
+NGL_REPORT=0
+[ -n "$GPU_MODE" ] && NGL_REPORT=-1
 cat > "$SESSION/selection.json" <<EOF
-{"model": "${MYAI_MODEL_NAME:-ornith-9b-q4}", "filename": "$MYAI_MODEL_FILENAME", "threads": $THREADS, "gpu_layers": $NGL}
+{"model": "${MYAI_MODEL_NAME:-ornith-9b-q4}", "filename": "$MYAI_MODEL_FILENAME", "threads": $THREADS, "gpu_layers": $NGL_REPORT, "backend": "${GPU_MODE:-cpu}"}
 EOF
 cat > "$SESSION/versions.json" <<EOF
 {"llama_cpp": "${MYAI_LLAMA_VERSION:-}", "opencode": "${MYAI_OPENCODE_VERSION:-}", "ripgrep": "${MYAI_RIPGREP_VERSION:-}"}
 EOF
 
 PORT="${MYAI_PORT:-$(( 18000 + (RANDOM % 1000) ))}"
-log "server_start"
+LLAMA_PID=""
 LLAMA_LOG="$RUNTIME_ROOT/llama-server.log"
-LLAMA_CMD=("$LLAMA" -m "$MODEL" --alias "$ALIAS" -c 0 -np 1 -ngl "$NGL" -t "$THREADS")
-if [ -n "$KV_TYPE" ] && [ "$KV_TYPE" != "f16" ]; then
-  LLAMA_CMD+=(-ctk "$KV_TYPE" -ctv "$KV_TYPE")
-fi
-if [ -n "$SPEC_TYPE" ]; then
-  LLAMA_CMD+=(--spec-type "$SPEC_TYPE" --spec-draft-n-max "$SPEC_N")
-fi
-LLAMA_CMD+=(--host 127.0.0.1 --port "$PORT")
-"${LLAMA_CMD[@]}" >"$LLAMA_LOG" 2>&1 &
-LLAMA_PID=$!
+
+http_get() {
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsS --max-time 2 "$1" 2>/dev/null && return 0
+  fi
+  if command -v wget >/dev/null 2>&1; then
+    wget -qO- -T 2 -t 1 "$1" 2>/dev/null && return 0
+  fi
+  return 1
+}
+
+set_llama_lib_path() {
+  local llama="$1"
+  local dir="${llama%/*}"
+  if [ "$(uname -s)" = "Darwin" ]; then
+    export DYLD_LIBRARY_PATH="$dir${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+  else
+    local dirs="$dir"
+    local extra
+    while IFS= read -r extra; do
+      [ -n "$extra" ] && dirs="$extra:$dirs"
+    done < <(find "$dir" -type f \( -name 'libcudart.so*' -o -name 'libggml*.so*' -o -name 'libllama*.so*' \) -exec dirname {} \; 2>/dev/null | sort -u)
+    export LD_LIBRARY_PATH="$dirs${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+  fi
+}
+
+start_llama() {
+  local backend="$1"
+  local llama="$2"
+  local ngl="$3"
+  local fit="$4"
+  local timeout="$5"
+  set_llama_lib_path "$llama"
+  local cmd=("$llama" -m "$MODEL" --alias "$ALIAS" -c 0 -np 1 -ngl "$ngl" --fit "$fit" -t "$THREADS")
+  if [ -n "$KV_TYPE" ] && [ "$KV_TYPE" != "f16" ]; then
+    cmd+=(-ctk "$KV_TYPE" -ctv "$KV_TYPE")
+  fi
+  if [ -n "$SPEC_TYPE" ]; then
+    cmd+=(--spec-type "$SPEC_TYPE" --spec-draft-n-max "$SPEC_N")
+  fi
+  cmd+=(--host 127.0.0.1 --port "$PORT")
+  "${cmd[@]}" >"$LLAMA_LOG" 2>&1 &
+  LLAMA_PID=$!
+  local ready=0 deadline=$((SECONDS + timeout))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if ! kill -0 "$LLAMA_PID" 2>/dev/null; then break; fi
+    if body="$(http_get "http://127.0.0.1:$PORT/health" 2>/dev/null)" && printf '%s' "$body" | grep -q '"status":"ok"'; then
+      ready=1
+      break
+    fi
+    sleep 1
+  done
+  if [ "$ready" -ne 1 ]; then
+    if kill -0 "$LLAMA_PID" 2>/dev/null; then kill "$LLAMA_PID" 2>/dev/null || true; fi
+    wait "$LLAMA_PID" 2>/dev/null || true
+    LLAMA_PID=""
+    return 1
+  fi
+  return 0
+}
+
 cleanup() {
   if [ -n "${LLAMA_PID:-}" ]; then
     if kill -0 "$LLAMA_PID" 2>/dev/null; then
@@ -183,27 +269,17 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-http_get() {
-  if command -v curl >/dev/null 2>&1; then
-    curl -fsS --max-time 2 "$1" 2>/dev/null && return 0
+log "server_start"
+if [ -n "$GPU_MODE" ]; then
+  if [ "$GPU_MODE" = "cuda" ]; then export CUDA_VISIBLE_DEVICES="$GPU_INDEX"; fi
+  if ! start_llama "$GPU_MODE" "$LLAMA_GPU" "auto" "on" 120; then
+    log "gpu_start_failed"
+    unset CUDA_VISIBLE_DEVICES || true
+    if ! start_llama "cpu" "$LLAMA_CPU" "0" "off" 240; then fail "LLAMA_START_FAILED"; fi
   fi
-  if command -v wget >/dev/null 2>&1; then
-    wget -qO- -T 2 -t 1 "$1" 2>/dev/null && return 0
-  fi
-  return 1
-}
-
-ready=0
-deadline=$((SECONDS + 240))
-while [ "$SECONDS" -lt "$deadline" ]; do
-  if ! kill -0 "$LLAMA_PID" 2>/dev/null; then fail "LLAMA_EXITED"; fi
-  if body="$(http_get "http://127.0.0.1:$PORT/health" 2>/dev/null)" && printf '%s' "$body" | grep -q '"status":"ok"'; then
-    ready=1
-    break
-  fi
-  sleep 1
-done
-[ "$ready" -eq 1 ] || fail "LLAMA_TIMEOUT"
+else
+  if ! start_llama "cpu" "$LLAMA_CPU" "0" "off" 240; then fail "LLAMA_START_FAILED"; fi
+fi
 log "server_ready"
 
 props="$(http_get "http://127.0.0.1:$PORT/props" 2>/dev/null || true)"

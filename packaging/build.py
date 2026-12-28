@@ -48,15 +48,23 @@ def fetch(info: dict, cache_dir: Path) -> Path:
     return path
 
 
-def package_name(target: str) -> str:
+def resolve_platform(target: str, manifest: dict) -> str:
+    platforms = manifest["llama_cpp"].get("platforms", {})
+    if target in platforms:
+        return target
+    for name, backends in platforms.items():
+        if target in backends.values():
+            return name
+    return target
+
+
+def package_name(platform: str) -> str:
     names = {
         "ubuntu-x64": "MyAI-Linux-x64",
-        "ubuntu-x64-cuda-12.8": "MyAI-Linux-x64-CUDA12.8",
         "macos-arm64": "MyAI-macOS-arm64",
         "windows-x64-cpu": "MyAI-Windows-x64",
-        "windows-x64-cuda-12.4": "MyAI-Windows-x64-CUDA12.4",
     }
-    return names[target]
+    return names[platform]
 
 
 def launcher_files(repo: Path, target: str) -> list[tuple[Path, Path]]:
@@ -191,6 +199,9 @@ def build(args: argparse.Namespace) -> Path:
     target = args.target
     if target not in manifest["llama_cpp"]["artifacts"]:
         raise ValueError(f"Unknown target: {target}")
+    platform = resolve_platform(target, manifest)
+    if platform not in manifest["llama_cpp"].get("platforms", {}):
+        raise ValueError(f"Unknown platform: {platform}")
     model_name = args.model
     if model_name not in manifest["models"]:
         raise ValueError(f"Unknown model: {model_name}")
@@ -200,38 +211,52 @@ def build(args: argparse.Namespace) -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     dist_dir.mkdir(parents=True, exist_ok=True)
 
-    name = package_name(target)
+    name = package_name(platform)
     package_root = dist_dir / name
     work_root = Path(tempfile.mkdtemp(prefix=f".{name}-", dir=str(dist_dir)))
     runtime_dir = work_root / "runtime"
     package_stage = work_root / "package"
     package_stage.mkdir(parents=True)
     try:
-        (runtime_dir / "llama").mkdir(parents=True)
         (runtime_dir / "opencode").mkdir(parents=True)
         (runtime_dir / "rg").mkdir(parents=True)
 
-        llama_info = manifest["llama_cpp"]["artifacts"][target]
-        llama_archive = fetch(llama_info, cache_dir)
-        extract(llama_archive, runtime_dir / "llama")
-        if llama_info.get("cudart"):
-            cudart_archive = fetch(llama_info["cudart"], cache_dir)
-            extract(cudart_archive, runtime_dir / "llama")
-        llama_binary = find_binary(runtime_dir / "llama", "llama-server")
-        if os.name != "nt":
-            llama_binary.chmod(llama_binary.stat().st_mode | 0o111)
-        split_binary = find_binary(runtime_dir / "llama", "llama-gguf-split")
-        if os.name != "nt":
-            split_binary.chmod(split_binary.stat().st_mode | 0o111)
+        backends = manifest["llama_cpp"]["platforms"][platform]
+        split_binary = None
 
-        opencode_info = manifest["opencode"]["artifacts"][opencode_target(target)]
+        def prepare_llama(artifact_key: str, dirname: str) -> Path:
+            info = manifest["llama_cpp"]["artifacts"][artifact_key]
+            destination = runtime_dir / dirname
+            destination.mkdir(parents=True, exist_ok=True)
+            extract(fetch(info, cache_dir), destination)
+            if info.get("cudart"):
+                extract(fetch(info["cudart"], cache_dir), destination)
+            server = find_binary(destination, "llama-server")
+            split = find_binary(destination, "llama-gguf-split")
+            if os.name != "nt":
+                server.chmod(server.stat().st_mode | 0o111)
+                split.chmod(split.stat().st_mode | 0o111)
+            return split
+
+        if "cpu" in backends:
+            split_binary = prepare_llama(backends["cpu"], "llama-cpu")
+        if "gpu" in backends:
+            gpu_split = prepare_llama(backends["gpu"], "llama-cuda")
+            split_binary = split_binary or gpu_split
+        if "metal" in backends:
+            metal_split = prepare_llama(backends["metal"], "llama-metal")
+            split_binary = split_binary or metal_split
+        if split_binary is None:
+            raise RuntimeError("No llama.cpp backend configured")
+
+        opencode_info = manifest["opencode"]["artifacts"][opencode_target(platform)]
         opencode_archive = fetch(opencode_info, cache_dir)
         extract(opencode_archive, runtime_dir / "opencode")
         opencode_binary = find_binary(runtime_dir / "opencode", "opencode")
         if os.name != "nt":
             opencode_binary.chmod(opencode_binary.stat().st_mode | 0o111)
 
-        rg_info = manifest["ripgrep"]["artifacts"][ripgrep_target(target)]
+        rg_info = manifest["ripgrep"]["artifacts"][ripgrep_target(platform)]
         rg_archive = fetch(rg_info, cache_dir)
         extract(rg_archive, runtime_dir / "rg")
         rg_binary = find_binary(runtime_dir / "rg", "rg")
@@ -255,7 +280,7 @@ def build(args: argparse.Namespace) -> Path:
             shutil.copyfile(model_path, shard)
             shards = [shard]
 
-        for source, relative in launcher_files(repo, target):
+        for source, relative in launcher_files(repo, platform):
             destination = package_stage / relative
             shutil.copyfile(source, destination)
             if os.name != "nt":
@@ -264,7 +289,7 @@ def build(args: argparse.Namespace) -> Path:
         write_runtime_env(
             package_stage / "runtime.env",
             manifest,
-            target,
+            platform,
             model_name,
             model,
             [shard.name for shard in shards],
@@ -273,7 +298,7 @@ def build(args: argparse.Namespace) -> Path:
         write_release_manifest(
             package_stage / "manifest.json",
             manifest,
-            target,
+            platform,
             name,
             model_name,
             model,

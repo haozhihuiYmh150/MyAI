@@ -37,6 +37,43 @@ function Test-AgentTool([string]$prompt, [string]$tool, [string]$expected) {
     }
     return $false
 }
+function Set-LlamaLibPath([System.IO.FileInfo]$llama) {
+    $llamaDir = Split-Path -Parent $llama.FullName
+    $dirs = @($llamaDir)
+    $cudaDirs = Get-ChildItem -Path $llamaDir -Recurse -File -Filter "cudart64*.dll" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty DirectoryName -Unique
+    if ($cudaDirs) { $dirs += $cudaDirs }
+    $env:PATH = (($dirs | Select-Object -Unique) -join ";") + ";" + $env:PATH
+}
+
+function Start-Llama([string]$backend, [System.IO.FileInfo]$llama, [string]$ngl, [string]$fit, [int]$timeoutSeconds) {
+    Set-LlamaLibPath $llama
+    $llamaLog = Join-Path $RuntimeRoot "llama-server.log"
+    $llamaErr = Join-Path $RuntimeRoot "llama-server.err.log"
+    $cmdArgs = @("-m", $ModelPath, "--alias", $Alias, "-c", "0", "-np", "1", "-ngl", $ngl, "--fit", $fit, "-t", "$Threads")
+    if ($KvType -and $KvType -ne "f16") { $cmdArgs += @("-ctk", $KvType, "-ctv", $KvType) }
+    if ($SpecType) { $cmdArgs += @("--spec-type", $SpecType, "--spec-draft-n-max", "$SpecDraftN") }
+    $cmdArgs += @("--host", "127.0.0.1", "--port", "$Port")
+    $script:Process = Start-Process -FilePath $llama.FullName -ArgumentList $cmdArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $llamaLog -RedirectStandardError $llamaErr
+    $ready = $false
+    $deadline = (Get-Date).AddSeconds($timeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        if ($script:Process.HasExited) { break }
+        try {
+            $health = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2
+            if ($health.Content -match '"status"\s*:\s*"ok"') { $ready = $true; break }
+        } catch {}
+        Start-Sleep -Seconds 1
+    }
+    if (-not $ready) {
+        if ($script:Process -and -not $script:Process.HasExited) {
+            Stop-Process -Id $script:Process.Id -Force -ErrorAction SilentlyContinue
+            $script:Process.WaitForExit()
+        }
+        $script:Process = $null
+        return $false
+    }
+    return $true
+}
 
 $EnvMinDram = $env:MYAI_MIN_DRAM_GB
 $EnvMinVram = $env:MYAI_MIN_VRAM_GB
@@ -57,7 +94,7 @@ $ModelRoot = if (Test-Path (Join-Path $Root $ModelFile)) { $Root } else { Join-P
 $ModelPath = Join-Path $ModelRoot $ModelFile
 $Alias = if ($EnvMap["MYAI_MODEL_ALIAS"]) { $EnvMap["MYAI_MODEL_ALIAS"] } else { "myai-ornith-9b-q4" }
 $MinDram = if ($EnvMinDram) { [double]$EnvMinDram } elseif ($EnvMap["MYAI_MIN_DRAM_GB"]) { [double]$EnvMap["MYAI_MIN_DRAM_GB"] } else { 16.0 }
-$MinVram = if ($EnvMinVram) { [double]$EnvMinVram } elseif ($EnvMap["MYAI_MIN_VRAM_GB"]) { [double]$EnvMap["MYAI_MIN_VRAM_GB"] } else { 16.0 }
+$MinVram = if ($EnvMinVram) { [double]$EnvMinVram } elseif ($EnvMap["MYAI_MIN_VRAM_GB"]) { [double]$EnvMap["MYAI_MIN_VRAM_GB"] } else { 8.0 }
 $KvType = if ($EnvKvType) { $EnvKvType } else { $EnvMap["MYAI_KV_CACHE_TYPE"] }
 $SpecType = $EnvMap["MYAI_SPEC_TYPE"]
 $SpecDraftN = if ($EnvMap["MYAI_SPEC_DRAFT_N_MAX"]) { $EnvMap["MYAI_SPEC_DRAFT_N_MAX"] } else { "3" }
@@ -93,7 +130,7 @@ if ((Test-Path (Join-Path $Root "runtime\llama")) -and (Test-Path (Join-Path $Ro
         if (-not $Tar) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $TempRuntime; Fail "RUNTIME_EXTRACTOR_MISSING" }
         & $Tar.Source -xzf $RuntimeArchive -C $TempRuntime
         if ($LASTEXITCODE -ne 0) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $TempRuntime; Fail "RUNTIME_EXTRACT_FAILED" }
-        if (-not ((Test-Path (Join-Path $TempRuntime "runtime\llama")) -and (Test-Path (Join-Path $TempRuntime "runtime\opencode")) -and (Test-Path (Join-Path $TempRuntime "runtime\rg")))) {
+        if (-not ((Test-Path (Join-Path $TempRuntime "runtime\opencode")) -and (Test-Path (Join-Path $TempRuntime "runtime\rg")) -and ((Test-Path (Join-Path $TempRuntime "runtime\llama")) -or (Test-Path (Join-Path $TempRuntime "runtime\llama-cpu")) -or (Test-Path (Join-Path $TempRuntime "runtime\llama-cuda")) -or (Test-Path (Join-Path $TempRuntime "runtime\llama-metal"))))) {
             Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $TempRuntime
             Fail "RUNTIME_EXTRACT_FAILED"
         }
@@ -105,10 +142,21 @@ if ((Test-Path (Join-Path $Root "runtime\llama")) -and (Test-Path (Join-Path $Ro
     $RuntimeRoot = $RuntimeCache
 }
 
-$Llama = Find-One (Join-Path $RuntimeRoot "runtime\llama") "llama-server.exe"
+$LlamaCpu = Find-One (Join-Path $RuntimeRoot "runtime\llama-cpu") "llama-server.exe"
+$LlamaGpu = Find-One (Join-Path $RuntimeRoot "runtime\llama-cuda") "llama-server.exe"
+if (-not $LlamaCpu -and -not $LlamaGpu) {
+    $LegacyLlama = Find-One (Join-Path $RuntimeRoot "runtime\llama") "llama-server.exe"
+    if ($LegacyLlama) {
+        $LlamaCpu = $LegacyLlama
+        if (Get-ChildItem -Path (Split-Path -Parent $LegacyLlama.FullName) -Recurse -File -Filter "ggml-cuda.dll" -ErrorAction SilentlyContinue | Select-Object -First 1) {
+            $LlamaGpu = $LegacyLlama
+        }
+    }
+}
+if (-not $LlamaCpu -and -not $LlamaGpu) { Fail "LLAMA_MISSING" }
+if (-not $LlamaCpu) { $LlamaCpu = $LlamaGpu }
 $Opencode = Find-One (Join-Path $RuntimeRoot "runtime\opencode") "opencode.exe"
 $Rg = Find-One (Join-Path $RuntimeRoot "runtime\rg") "rg.exe"
-if (-not $Llama) { Fail "LLAMA_MISSING" }
 if (-not $Opencode) { Fail "OPENCODE_MISSING" }
 if (-not $Rg) { Fail "RIPGREP_MISSING" }
 
@@ -129,30 +177,34 @@ try {
 }
 if (($AvailGb * 0.75 -lt $MinDram) -or ($AvailGb -lt $MinDram)) { Fail "INSUFFICIENT_DRAM" }
 
-$HasCuda = [bool](Get-ChildItem -Path (Join-Path $RuntimeRoot "runtime\llama") -Recurse -File -Filter "ggml-cuda.dll" -ErrorAction SilentlyContinue | Select-Object -First 1)
-$Ngl = 0
+$GpuMode = ""
 $GpuIndex = $null
 $BestFree = 0.0
-if ($HasCuda) {
-    $lines = & nvidia-smi --query-gpu=index,memory.free --format=csv,noheader,nounits 2>$null
-    foreach ($line in $lines) {
-        $parts = $line -split ','
-        if ($parts.Count -ge 2) {
-            try {
-                $idx = $parts[0].Trim()
-                $free = [double]$parts[1].Trim()
-                if ($free -gt $BestFree) {
-                    $BestFree = $free
-                    $GpuIndex = $idx
-                }
-            } catch {}
+if ($LlamaGpu) {
+    $HasCuda = [bool](Get-ChildItem -Path (Split-Path -Parent $LlamaGpu.FullName) -Recurse -File -Filter "ggml-cuda.dll" -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if ($HasCuda) {
+        $lines = & nvidia-smi --query-gpu=index,memory.free --format=csv,noheader,nounits 2>$null
+        foreach ($line in $lines) {
+            $parts = $line -split ','
+            if ($parts.Count -ge 2) {
+                try {
+                    $idx = $parts[0].Trim()
+                    $free = [double]$parts[1].Trim()
+                    if ($free -gt $BestFree) {
+                        $BestFree = $free
+                        $GpuIndex = $idx
+                    }
+                } catch {}
+            }
+        }
+        if ($null -ne $GpuIndex -and ($BestFree / 1024) -ge $MinVram) {
+            $GpuMode = "cuda"
         }
     }
-    if ($null -ne $GpuIndex -and ($BestFree / 1024) -ge $MinVram) {
-        $Ngl = -1
-        $env:CUDA_VISIBLE_DEVICES = "$GpuIndex"
-    } else {
-        Fail "CUDA_UNAVAILABLE"
+    if ($GpuMode -ne "cuda") {
+        $GpuIndex = $null
+        $BestFree = 0.0
+        Log "cuda_unavailable"
     }
 }
 
@@ -166,7 +218,8 @@ $Selection = [ordered]@{
     model = if ($EnvMap["MYAI_MODEL_NAME"]) { $EnvMap["MYAI_MODEL_NAME"] } else { "ornith-9b-q4" }
     filename = $ModelFile
     threads = $Threads
-    gpu_layers = $Ngl
+    gpu_layers = if ($GpuMode) { -1 } else { 0 }
+    backend = if ($GpuMode) { $GpuMode } else { "cpu" }
 }
 $Versions = [ordered]@{
     llama_cpp = $EnvMap["MYAI_LLAMA_VERSION"]
@@ -179,34 +232,20 @@ $Utf8 = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $Session "versions.json"), ($Versions | ConvertTo-Json -Depth 5), $Utf8)
 
 $Port = if ($env:MYAI_PORT) { [int]$env:MYAI_PORT } else { Get-Random -Minimum 18000 -Maximum 18999 }
-$LlamaLog = Join-Path $RuntimeRoot "llama-server.log"
-$LlamaErr = Join-Path $RuntimeRoot "llama-server.err.log"
-Log "server_start"
-$Arguments = @("-m", $ModelPath, "--alias", $Alias, "-c", "0", "-np", "1", "-ngl", "$Ngl", "-t", "$Threads")
-if ($KvType -and $KvType -ne "f16") {
-    $Arguments += @("-ctk", $KvType, "-ctv", $KvType)
-}
-if ($SpecType) {
-    $Arguments += @("--spec-type", $SpecType, "--spec-draft-n-max", "$SpecDraftN")
-}
-$Arguments += @("--host", "127.0.0.1", "--port", "$Port")
-$Process = Start-Process -FilePath $Llama.FullName -ArgumentList $Arguments -PassThru -WindowStyle Hidden -RedirectStandardOutput $LlamaLog -RedirectStandardError $LlamaErr
+$Process = $null
 $ExitCode = 0
 try {
-    $Ready = $false
-    $Deadline = (Get-Date).AddSeconds(240)
-    while ((Get-Date) -lt $Deadline) {
-        if ($Process.HasExited) { Fail "LLAMA_EXITED" }
-        try {
-            $health = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$Port/health" -TimeoutSec 2
-            if ($health.Content -match '"status"\s*:\s*"ok"') {
-                $Ready = $true
-                break
-            }
-        } catch {}
-        Start-Sleep -Seconds 1
+    Log "server_start"
+    if ($GpuMode) {
+        if ($GpuMode -eq "cuda") { $env:CUDA_VISIBLE_DEVICES = "$GpuIndex" }
+        if (-not (Start-Llama $GpuMode $LlamaGpu "auto" "on" 120)) {
+            Log "gpu_start_failed"
+            Remove-Item "Env:CUDA_VISIBLE_DEVICES" -ErrorAction SilentlyContinue
+            if (-not (Start-Llama "cpu" $LlamaCpu "0" "off" 240)) { Fail "LLAMA_START_FAILED" }
+        }
+    } else {
+        if (-not (Start-Llama "cpu" $LlamaCpu "0" "off" 240)) { Fail "LLAMA_START_FAILED" }
     }
-    if (-not $Ready) { Fail "LLAMA_TIMEOUT" }
     Log "server_ready"
 
     $props = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/props" -TimeoutSec 10
