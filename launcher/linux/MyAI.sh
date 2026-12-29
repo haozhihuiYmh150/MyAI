@@ -18,6 +18,7 @@ now_ms() {
   esac
 }
 
+LAUNCH_START_MS="$(now_ms)"
 ENV_MIN_DRAM="${MYAI_MIN_DRAM_GB:-}"
 ENV_CPU_MIN_DRAM="${MYAI_CPU_MIN_DRAM_GB:-}"
 ENV_MIN_VRAM="${MYAI_MIN_VRAM_GB:-}"
@@ -200,6 +201,8 @@ cat > "$SESSION/hardware.json" <<EOF
 EOF
 NGL_REPORT=0
 [ -n "$GPU_MODE" ] && NGL_REPORT=-1
+ACTUAL_BACKEND="${GPU_MODE:-cpu}"
+ACTUAL_NGL_REPORT="$NGL_REPORT"
 cat > "$SESSION/selection.json" <<EOF
 {"model": "${MYAI_MODEL_NAME:-ornith-9b-q4}", "filename": "$MYAI_MODEL_FILENAME", "threads": $THREADS, "gpu_layers": $NGL_REPORT, "backend": "${GPU_MODE:-cpu}"}
 EOF
@@ -296,6 +299,8 @@ if [ -n "$GPU_MODE" ]; then
   if ! start_llama "$GPU_MODE" "$LLAMA_GPU" "auto" "on" 120; then
     log "gpu_start_failed"
     unset CUDA_VISIBLE_DEVICES || true
+    ACTUAL_BACKEND="cpu"
+    ACTUAL_NGL_REPORT=0
     if ! start_llama "cpu" "$LLAMA_CPU" "0" "off" 240; then fail "LLAMA_START_FAILED"; fi
   fi
 else
@@ -303,6 +308,10 @@ else
 fi
 log "server_ready"
 log "bench_server_ready_ms=$(( $(now_ms) - SERVER_START_MS ))"
+cat > "$SESSION/selection.json" <<EOF
+{"model": "${MYAI_MODEL_NAME:-ornith-9b-q4}", "filename": "$MYAI_MODEL_FILENAME", "threads": $THREADS, "gpu_layers": $ACTUAL_NGL_REPORT, "backend": "$ACTUAL_BACKEND"}
+EOF
+log "backend=$ACTUAL_BACKEND"
 
 props="$(http_get "http://127.0.0.1:$PORT/props" 2>/dev/null || true)"
 context="$(printf '%s' "$props" | grep -oE '"n_ctx"[[:space:]]*:[[:space:]]*[0-9]+' | head -1 | grep -oE '[0-9]+' || true)"
@@ -359,6 +368,7 @@ cat > "$WORKSPACE/opencode.json" <<EOF
 }
 EOF
 
+log "bench_startup_to_opencode_ms=$(( $(now_ms) - LAUNCH_START_MS ))"
 if [ "${MYAI_CHECK:-0}" = "1" ]; then
   "$RG" --version >/dev/null 2>&1 || fail "RIPGREP_FAILED"
   log "ripgrep_ready"

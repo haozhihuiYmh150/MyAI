@@ -22,6 +22,8 @@ function Fail([string]$code) {
     exit 1
 }
 
+$LaunchStart = Get-Ms
+
 function Find-One([string]$directory, [string]$name) {
     if (-not (Test-Path $directory)) { return $null }
     return Get-ChildItem -Path $directory -Recurse -File -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -258,6 +260,8 @@ $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $Port = if ($env:MYAI_PORT) { [int]$env:MYAI_PORT } else { Get-Random -Minimum 18000 -Maximum 18999 }
 $Process = $null
 $ExitCode = 0
+$ActualBackend = if ($GpuMode) { $GpuMode } else { "cpu" }
+$ActualGpuLayers = if ($GpuMode) { -1 } else { 0 }
 try {
     $ServerStart = Get-Ms
     Log "server_start"
@@ -266,6 +270,8 @@ try {
         if (-not (Start-Llama $GpuMode $LlamaGpu "auto" "on" 120)) {
             Log "gpu_start_failed"
             Remove-Item "Env:CUDA_VISIBLE_DEVICES" -ErrorAction SilentlyContinue
+            $ActualBackend = "cpu"
+            $ActualGpuLayers = 0
             if (-not (Start-Llama "cpu" $LlamaCpu "0" "off" 240)) { Fail "LLAMA_START_FAILED" }
         }
     } else {
@@ -273,6 +279,10 @@ try {
     }
     Log "server_ready"
     Log "bench_server_ready_ms=$((Get-Ms) - $ServerStart)"
+    $Selection["backend"] = $ActualBackend
+    $Selection["gpu_layers"] = $ActualGpuLayers
+    [System.IO.File]::WriteAllText((Join-Path $Session "selection.json"), ($Selection | ConvertTo-Json -Depth 5), $Utf8)
+    Log "backend=$ActualBackend"
 
     $props = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/props" -TimeoutSec 10
     $Context = [int]$props.default_generation_settings.n_ctx
@@ -333,6 +343,7 @@ try {
         permission = [ordered]@{ '*' = "ask"; read = "allow"; external_directory = "ask" }
     }
     [System.IO.File]::WriteAllText((Join-Path $Workspace "opencode.json"), ($Config | ConvertTo-Json -Depth 12), $Utf8)
+    Log "bench_startup_to_opencode_ms=$((Get-Ms) - $LaunchStart)"
 
     if ($env:MYAI_CHECK -eq "1") {
         & $Rg.FullName --version | Out-Null
