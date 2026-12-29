@@ -41,7 +41,7 @@ GGUF 体积：
 
 初步适配判断：
 
-- 3060 12GB：优先 Q4_K_M，上下文建议从 16K～32K 起步测试
+- 3060 12GB：优先 Q4_K_M，上下文建议从 16K～32K 起步测试；当前 9B 混合注意力 + q8_0 KV 下，128K 约 2.1 GiB KV，较稳妥的实际上限需真机确认（见 `docs/kv-cache.md`）
 - 5090 32GB：可测试 Q5/Q8 和更长上下文
 - CPU：只适合慢速兜底，需要实测可接受性
 - 需要重点验证：llama.cpp chat template、tool calling、reasoning 输出处理、中文文档任务

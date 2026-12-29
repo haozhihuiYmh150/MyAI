@@ -147,6 +147,7 @@ My AI 选择 llama.cpp 的原因：
 - MIT；Strata 的 CUDA 分支，目标是在 12GB RTX 3060 上跑 Qwen4-35B-A3B
 - 技术点：VRAM/RAM/SSD 分层、DFlash2 block/tree 验证、suffix copy、exact low-bit kernel
 - 详细记录见 `docs/strata-relic.md`；暂不迁移，等 DFlash/DFlash2 实验后再评估
+- KV 卸载、MFlashKV 参考、3060 12GB 显存预算与预取设想见 `docs/kv-cache.md`
 
 ### 4.5 其他邻近项目
 
