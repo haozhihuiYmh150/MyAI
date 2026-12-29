@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="396" viewBox="0 0 1040 396" role="img" aria-label="MyAI CPU benchmark">
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="280" viewBox="0 0 1040 280" role="img" aria-label="MyAI CPU benchmark">
 <rect width="100%" height="100%" rx="14" fill="#ffffff" stroke="#e5e7eb"/>
 <text x="28" y="38" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="700" fill="#111827">MyAI · CPU 实测</text>
 <text x="28" y="64" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="13" fill="#6b7280">GitHub Actions · 真实 9B 模型 + OpenCode Agent · 无 GPU · 2 线程</text>
@@ -11,32 +11,17 @@
 <rect x="16" y="74" width="1008" height="54" rx="8" fill="#f8fafc"/>
 <text x="28" y="104" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600" fill="#111827">MyAI-Linux-x64</text>
 <text x="28" y="122" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" fill="#6b7280">Linux · 2 CPU threads · Standard</text>
-<text x="360" y="104" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">16.8s</text>
+<text x="360" y="104" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">12.3s</text>
 <text x="520" y="104" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">9.4s</text>
 <text x="665" y="104" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">4.2 tok/s</text>
-<text x="820" y="104" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">13m 16s</text>
-<text x="980" y="104" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">1m 35s</text>
+<text x="820" y="104" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">13m 54s</text>
+<text x="980" y="104" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">1m 07s</text>
 <text x="28" y="162" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600" fill="#111827">MyAI-Windows-x64</text>
 <text x="28" y="180" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" fill="#6b7280">Windows · 2 CPU threads · Standard</text>
-<text x="360" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">9.5s</text>
-<text x="520" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">6.5s</text>
-<text x="665" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">6.0 tok/s</text>
-<text x="820" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">11m 16s</text>
-<text x="980" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">57.3s</text>
-<rect x="16" y="190" width="1008" height="54" rx="8" fill="#f8fafc"/>
-<text x="28" y="220" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600" fill="#111827">MyAI-Linux-x64-DFlash</text>
-<text x="28" y="238" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" fill="#6b7280">Linux · 2 CPU threads · DFlash</text>
-<text x="360" y="220" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">18.9s</text>
-<text x="520" y="220" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">9.3s</text>
-<text x="665" y="220" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">5.0 tok/s</text>
-<text x="820" y="220" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">12m 41s</text>
-<text x="980" y="220" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">1m 33s</text>
-<text x="28" y="278" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="14" font-weight="600" fill="#111827">MyAI-Windows-x64-DFlash</text>
-<text x="28" y="296" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" fill="#6b7280">Windows · 2 CPU threads · DFlash</text>
-<text x="360" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">29.2s</text>
-<text x="520" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">89.9s</text>
-<text x="665" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">0.4 tok/s</text>
-<text x="820" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">17m 18s</text>
-<text x="980" y="278" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">2m 35s</text>
-<text x="28" y="346" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" fill="#6b7280">更新: 2026-12-29 09:58 UTC · commit <a href="https://github.com/haozhihuiYmh150/MyAI/actions/runs/52485608785">31e21e7</a> · CI 虚拟机性能存在波动，仅供硬件选型参考</text>
+<text x="360" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">12.4s</text>
+<text x="520" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">10.7s</text>
+<text x="665" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">3.6 tok/s</text>
+<text x="820" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">17m 39s</text>
+<text x="980" y="162" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" fill="#111827">1m 29s</text>
+<text x="28" y="230" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="11" fill="#6b7280">更新: 2026-12-29 10:22 UTC · commit <a href="https://github.com/haozhihuiYmh150/MyAI/actions/runs/52496254629">29a781b</a> · CI 虚拟机性能存在波动，仅供硬件选型参考</text>
 </svg>

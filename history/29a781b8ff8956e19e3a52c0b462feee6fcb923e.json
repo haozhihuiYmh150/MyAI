@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "generated_at": "2026-12-29 10:22 UTC",
+  "commit": "29a781b8ff8956e19e3a52c0b462feee6fcb923e",
+  "run_url": "https://github.com/haozhihuiYmh150/MyAI/actions/runs/52496254629",
+  "results": [
+    {
+      "schema": 1,
+      "timestamp": "2026-12-29T10:18:43Z",
+      "commit": "29a781b8ff8956e19e3a52c0b462feee6fcb923e",
+      "package": "MyAI-Linux-x64",
+      "variant": "Standard",
+      "os": "Linux 6.8.0-1077-azure",
+      "cpu": "INTEL(R) XEON(R) PLATINUM 8573C",
+      "threads": 2,
+      "backend": "cpu",
+      "server_ready_ms": 12300,
+      "ttft_ms": 9387,
+      "stream_total_ms": 9727,
+      "prompt_tokens": 29,
+      "predicted_tokens": 32,
+      "prompt_ms": 2428.586,
+      "predicted_ms": 7296.808,
+      "prompt_per_second": 11.941104823959293,
+      "predicted_per_second": 4.248433013449168,
+      "draft_n": 27,
+      "draft_n_accepted": 21,
+      "draft_accept_rate": 0.7777777777777778,
+      "agent": {
+        "runtime_extract_ms": 13148,
+        "server_ready_ms": 35977,
+        "read_ms": 834908,
+        "grep_ms": 67963
+      }
+    },
+    {
+      "schema": 1,
+      "timestamp": "2026-12-29T10:22:02Z",
+      "commit": "29a781b8ff8956e19e3a52c0b462feee6fcb923e",
+      "package": "MyAI-Windows-x64",
+      "variant": "Standard",
+      "os": "Windows 2022Server",
+      "cpu": "AMD64 Family 25 Model 1 Stepping 1, AuthenticAMD",
+      "threads": 2,
+      "backend": "cpu",
+      "server_ready_ms": 12421,
+      "ttft_ms": 10734,
+      "stream_total_ms": 11484,
+      "prompt_tokens": 29,
+      "predicted_tokens": 32,
+      "prompt_ms": 2925.959,
+      "predicted_ms": 8555.281,
+      "prompt_per_second": 9.911280369957337,
+      "predicted_per_second": 3.623492904558015,
+      "draft_n": 33,
+      "draft_n_accepted": 20,
+      "draft_accept_rate": 0.6060606060606061,
+      "agent": {
+        "runtime_extract_ms": 12377,
+        "server_ready_ms": 22832,
+        "read_ms": 1059792,
+        "grep_ms": 89023
+      }
+    }
+  ]
+}
