@@ -113,16 +113,15 @@ def render_block(input_dir: Path, base_dir: Path) -> str:
                 agent.append((path, data))
             elif "ttft_ms" in data and "backend" in data:
                 direct.append((path, data))
-    lines = ["> 本区块由 `tests/render_local_benchmark.py` 从 `benchmarks/local/*.json` 自动生成。"]
     if not direct and not agent:
-        lines.append("> 尚无本机实测 JSON；运行脚本并放入 `benchmarks/local/` 后会自动更新。")
-        return "\n".join(lines)
+        return ""
+    lines = ["", "### 作者电脑实测"]
     if direct:
         lines.extend([
             "",
             "**直接推理**",
             "",
-            "| 配置 | 后端 | 启动就绪 | 首字延迟 | 生成速度 | 峰值内存 | 峰值显存 |",
+            "| 配置 | 后端 | 推理服务就绪 | 首字延迟 | 生成速度 | 峰值内存 | 峰值显存 |",
             "|---|---|---:|---:|---:|---:|---:|",
             *render_direct_rows(direct, base_dir),
         ])
@@ -135,6 +134,7 @@ def render_block(input_dir: Path, base_dir: Path) -> str:
             "|---|---|---:|---:|---:|---:|---:|",
             *render_agent_rows(agent, base_dir),
         ])
+    lines.extend(["", "内存和显存为推理服务的采样峰值。点击配置可查看原始数据。", ""])
     return "\n".join(lines)
 
 

@@ -25,8 +25,11 @@ MyAI/
     research.md
   launcher/
     windows/MyAI.bat
+    windows/MyAI-check-env.bat
+    windows/MyAI-check-env.ps1
     macos/MyAI.command
     linux/MyAI.sh
+    linux/MyAI-check-env.sh
   packaging/
     manifest.json
     opentui-parsers.json
@@ -69,6 +72,8 @@ dist/
   MyAI-Windows-x64/
     MyAI.bat
     MyAI.ps1
+    MyAI-check-env.bat
+    MyAI-check-env.ps1
     MyAI-Windows-x64.runtime.tar.gz
     Ornith-1.5-9B-Q4_K_M-00001-of-00004.gguf
     Ornith-1.5-9B-Q4_K_M-00002-of-00004.gguf
