@@ -111,7 +111,8 @@ The first package uses one fixed model. There is no model downloader or model se
 The launcher probes CPU, available DRAM and GPU memory before starting llama.cpp. It reserves headroom instead of letting llama.cpp consume every resource:
 
 - CPU threads are capped at half the logical cores and at most 16.
-- The RAM budget is at most 75% of available memory and leaves at least 2 GB free.
+- The launcher requires the model's `cpu_min_dram_gb` (7 GB available memory for the 9B package) before starting; 16 GB physical memory is recommended.
+- The runtime smoke budget is capped at 75% of available memory and leaves at least 2 GB free.
 - Each platform release carries both GPU and CPU llama.cpp runtimes: Linux/Windows include `llama-cuda` + `llama-cpu`; macOS includes `llama-metal` (used with CPU fallback).
 - The launcher probes the GPU backend first (CUDA on Linux/Windows, Metal on macOS). It tries GPU when an NVIDIA GPU with at least 8 GiB free VRAM is available; `-ngl auto --fit on` enables mixed CPU/GPU offload.
 - A single NVIDIA GPU with the most free VRAM is selected when it meets the model minimum; `CUDA_VISIBLE_DEVICES` restricts llama.cpp to that GPU.

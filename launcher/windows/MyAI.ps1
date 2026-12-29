@@ -82,6 +82,7 @@ function Start-Llama([string]$backend, [System.IO.FileInfo]$llama, [string]$ngl,
 }
 
 $EnvMinDram = $env:MYAI_MIN_DRAM_GB
+$EnvCpuMinDram = $env:MYAI_CPU_MIN_DRAM_GB
 $EnvMinVram = $env:MYAI_MIN_VRAM_GB
 $EnvKvType = $env:MYAI_KV_CACHE_TYPE
 $EnvMap = @{}
@@ -100,6 +101,7 @@ $ModelRoot = if (Test-Path (Join-Path $Root $ModelFile)) { $Root } else { Join-P
 $ModelPath = Join-Path $ModelRoot $ModelFile
 $Alias = if ($EnvMap["MYAI_MODEL_ALIAS"]) { $EnvMap["MYAI_MODEL_ALIAS"] } else { "myai-ornith-9b-q4" }
 $MinDram = if ($EnvMinDram) { [double]$EnvMinDram } elseif ($EnvMap["MYAI_MIN_DRAM_GB"]) { [double]$EnvMap["MYAI_MIN_DRAM_GB"] } else { 16.0 }
+$CpuMinDram = if ($EnvMinDram) { [double]$EnvMinDram } elseif ($EnvCpuMinDram) { [double]$EnvCpuMinDram } elseif ($EnvMap["MYAI_CPU_MIN_DRAM_GB"]) { [double]$EnvMap["MYAI_CPU_MIN_DRAM_GB"] } else { $MinDram }
 $MinVram = if ($EnvMinVram) { [double]$EnvMinVram } elseif ($EnvMap["MYAI_MIN_VRAM_GB"]) { [double]$EnvMap["MYAI_MIN_VRAM_GB"] } else { 8.0 }
 $KvType = if ($EnvKvType) { $EnvKvType } else { $EnvMap["MYAI_KV_CACHE_TYPE"] }
 $SpecType = $EnvMap["MYAI_SPEC_TYPE"]
@@ -189,7 +191,7 @@ try {
 } catch {
     $AvailGb = 0.0
 }
-if (($AvailGb * 0.75 -lt $MinDram) -or ($AvailGb -lt $MinDram)) { Fail "INSUFFICIENT_DRAM" }
+if ($AvailGb -lt $CpuMinDram) { Fail "INSUFFICIENT_DRAM" }
 
 $GpuMode = ""
 $GpuIndex = $null

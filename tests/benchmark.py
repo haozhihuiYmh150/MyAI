@@ -249,11 +249,8 @@ def main() -> int:
         draft_n = timings.get("draft_n")
         draft_accepted = timings.get("draft_n_accepted")
         accept_rate = (draft_accepted / draft_n) if draft_n else None
-        if ttft_ms is None or (stream_total_ms > 0 and ttft_ms >= stream_total_ms * 0.95):
-            if prompt_ms is not None and predicted_ms is not None and predicted_n:
-                ttft_ms = int(prompt_ms + predicted_ms / predicted_n)
-            elif prompt_ms is not None:
-                ttft_ms = int(prompt_ms)
+        # Keep TTFT as measured from the streaming response; prompt_ms/predicted_ms
+        # are reported separately for transparency.
         launcher_metrics = parse_launcher_bench(package)
         result = {
             "schema": 1,

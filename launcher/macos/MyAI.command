@@ -19,6 +19,7 @@ now_ms() {
 }
 
 ENV_MIN_DRAM="${MYAI_MIN_DRAM_GB:-}"
+ENV_CPU_MIN_DRAM="${MYAI_CPU_MIN_DRAM_GB:-}"
 ENV_MIN_VRAM="${MYAI_MIN_VRAM_GB:-}"
 ENV_KV="${MYAI_KV_CACHE_TYPE:-}"
 ENV_FILE="$ROOT/runtime.env"
@@ -29,6 +30,7 @@ fi
 : "${MYAI_MODEL_FILENAME:?missing runtime.env}"
 ALIAS="${MYAI_MODEL_ALIAS:-myai-ornith-9b-q4}"
 MIN_DRAM="${ENV_MIN_DRAM:-${MYAI_MIN_DRAM_GB:-16}}"
+CPU_MIN_DRAM="${ENV_MIN_DRAM:-${ENV_CPU_MIN_DRAM:-${MYAI_CPU_MIN_DRAM_GB:-$MIN_DRAM}}}"
 MIN_VRAM="${ENV_MIN_VRAM:-${MYAI_MIN_VRAM_GB:-8}}"
 KV_TYPE="${ENV_KV:-${MYAI_KV_CACHE_TYPE:-}}"
 SPEC_TYPE="${MYAI_SPEC_TYPE:-}"
@@ -148,7 +150,7 @@ else
   AVAIL_GB="$(awk -v p="$PAGES" -v ps="$PAGE" 'BEGIN{printf "%.2f", p*ps/1073741824}')"
 fi
 [ -n "$AVAIL_GB" ] || AVAIL_GB=0
-if awk -v a="$AVAIL_GB" -v m="$MIN_DRAM" 'BEGIN{exit !((a*0.75 < m) || (a < m))}'; then fail "INSUFFICIENT_DRAM"; fi
+if awk -v a="$AVAIL_GB" -v m="$CPU_MIN_DRAM" 'BEGIN{exit !(a < m)}'; then fail "INSUFFICIENT_DRAM"; fi
 
 GPU_MODE=""
 GPU_INDEX=""

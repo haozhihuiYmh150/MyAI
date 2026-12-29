@@ -165,6 +165,7 @@ def write_runtime_env(
         "MYAI_MODEL_SHARD_COUNT": len(shards),
         "MYAI_MODEL_ALIAS": "myai-ornith-9b-q4",
         "MYAI_MIN_DRAM_GB": model["min_dram_gb"],
+        "MYAI_CPU_MIN_DRAM_GB": model.get("cpu_min_dram_gb", model["min_dram_gb"]),
         "MYAI_MIN_VRAM_GB": model["min_vram_gb"],
         "MYAI_LLAMA_VERSION": manifest["llama_cpp"]["version"],
         "MYAI_OPENCODE_VERSION": manifest["opencode"]["version"],
