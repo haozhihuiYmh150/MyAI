@@ -27,14 +27,6 @@ jobs:
             target: windows-x64-cpu
             package: MyAI-Windows-x64
             model: ornith-9b-q4
-          - os: ubuntu-22.04
-            target: ubuntu-x64
-            package: MyAI-Linux-x64-DFlash
-            model: ornith-9b-q4-dflash
-          - os: windows-2022
-            target: windows-x64-cpu
-            package: MyAI-Windows-x64-DFlash
-            model: ornith-9b-q4-dflash
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

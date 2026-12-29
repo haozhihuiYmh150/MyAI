@@ -1,0 +1,101 @@
+name: DFlash Package Smoke
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: build DFlash package + one-click startup (${{ matrix.package }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: ubuntu-x64
+            package: MyAI-Linux-x64-DFlash
+            model: ornith-9b-q4-dflash
+          - os: windows-2022
+            target: windows-x64-cpu
+            package: MyAI-Windows-x64-DFlash
+            model: ornith-9b-q4-dflash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build flat offline release directory
+        run: python packaging/build.py --target ${{ matrix.target }} --model ${{ matrix.model }}
+      - name: Verify flat release and OpenCode read/rg smoke
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          MYAI_CHECK: "agent"
+          MYAI_MIN_DRAM_GB: "8"
+          MYAI_THREADS: "2"
+          MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
+        run: |
+          mkdir -p extracted
+          cp -a "dist/${{ matrix.package }}/." extracted/
+          "./extracted/MyAI.sh"
+          grep -q '^opentui_parsers_ready$' extracted/logs/*/launcher.log
+          [ "$(find extracted/home/.local/share/opentui/tree-sitter/languages -type f -name '*.wasm' | wc -l)" -eq 23 ]
+          [ "$(find extracted/home/.local/share/opentui/tree-sitter/queries -type f -name '*.scm' | wc -l)" -eq 36 ]
+          [ -f extracted/home/.local/share/opentui/tree-sitter/.myai-parsers-id ]
+      - name: Benchmark local CPU inference
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          MYAI_THREADS: "2"
+          MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
+        run: python tests/benchmark.py --package extracted --output benchmark.json
+      - name: Verify flat release and OpenCode read/rg smoke
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          MYAI_CHECK: "agent"
+          MYAI_MIN_DRAM_GB: "8"
+          MYAI_THREADS: "2"
+          MYAI_RUNTIME_DIR: ${{ runner.temp }}\myai-runtime
+        run: |
+          New-Item -ItemType Directory -Force -Path extracted | Out-Null
+          Copy-Item -Path "dist\${{ matrix.package }}\*" -Destination extracted -Recurse -Force
+          & ".\extracted\MyAI.bat"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path "extracted\logs\*\launcher.log" -Pattern '^opentui_parsers_ready$' -Quiet)) { exit 1 }
+          if ((Get-ChildItem "extracted\home\.local\share\opentui\tree-sitter\languages" -Filter *.wasm).Count -ne 23) { exit 1 }
+          if ((Get-ChildItem "extracted\home\.local\share\opentui\tree-sitter\queries" -Filter *.scm).Count -ne 36) { exit 1 }
+          if (-not (Test-Path "extracted\home\.local\share\opentui\tree-sitter\.myai-parsers-id")) { exit 1 }
+      - name: Benchmark local CPU inference
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          MYAI_THREADS: "2"
+          MYAI_RUNTIME_DIR: ${{ runner.temp }}\myai-runtime
+        run: python tests/benchmark.py --package extracted --output benchmark.json
+      - name: Upload benchmark result
+        uses: actions/upload-artifact@v4
+        with:
+          name: myai-benchmark-${{ matrix.package }}
+          path: benchmark.json
+          if-no-files-found: error
+      - name: Upload package diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: myai-package-diagnostics-${{ matrix.package }}
+          path: |
+            extracted/logs/**/hardware.json
+            extracted/logs/**/selection.json
+            extracted/logs/**/versions.json
+            extracted/logs/**/launcher.log
+            extracted/logs/**/error.json
+          if-no-files-found: ignore
