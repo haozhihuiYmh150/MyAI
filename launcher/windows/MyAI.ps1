@@ -11,6 +11,10 @@ function Log([string]$message) {
     Write-Host $message
 }
 
+function Get-Ms {
+    return [int64]((Get-Date).ToUniversalTime() - [datetime]'1970-01-01T00:00:00Z').TotalMilliseconds
+}
+
 function Fail([string]$code) {
     Log "error=$code"
     $json = @{ code = $code } | ConvertTo-Json -Compress
@@ -122,6 +126,7 @@ if ((Test-Path (Join-Path $Root "runtime\llama")) -and (Test-Path (Join-Path $Ro
     if (-not $RuntimeId) { Fail "RUNTIME_ENV_MISSING" }
     $RuntimeCache = Join-Path $RuntimeBase $RuntimeId
     if (-not (Test-Path (Join-Path $RuntimeCache ".ready"))) {
+        $RuntimeExtractStart = Get-Ms
         $RuntimeArchiveName = $EnvMap["MYAI_RUNTIME_ARCHIVE"]
         if (-not $RuntimeArchiveName) { Fail "RUNTIME_ENV_MISSING" }
         $RuntimeArchive = Join-Path $Root $RuntimeArchiveName
@@ -146,6 +151,7 @@ if ((Test-Path (Join-Path $Root "runtime\llama")) -and (Test-Path (Join-Path $Ro
         if (Test-Path $RuntimeCache) { Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $RuntimeCache }
         Move-Item -Path $TempRuntime -Destination $RuntimeCache
         Log "runtime_extracted"
+        Log "bench_runtime_extract_ms=$((Get-Ms) - $RuntimeExtractStart)"
     }
     $RuntimeRoot = $RuntimeCache
 }
@@ -251,6 +257,7 @@ $Port = if ($env:MYAI_PORT) { [int]$env:MYAI_PORT } else { Get-Random -Minimum 1
 $Process = $null
 $ExitCode = 0
 try {
+    $ServerStart = Get-Ms
     Log "server_start"
     if ($GpuMode) {
         if ($GpuMode -eq "cuda") { $env:CUDA_VISIBLE_DEVICES = "$GpuIndex" }
@@ -263,6 +270,7 @@ try {
         if (-not (Start-Llama "cpu" $LlamaCpu "0" "off" 240)) { Fail "LLAMA_START_FAILED" }
     }
     Log "server_ready"
+    Log "bench_server_ready_ms=$((Get-Ms) - $ServerStart)"
 
     $props = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/props" -TimeoutSec 10
     $Context = [int]$props.default_generation_settings.n_ctx
@@ -338,14 +346,18 @@ try {
         Push-Location $Workspace
         try {
             Log "opencode_agent_start"
+            $AgentReadStart = Get-Ms
             if (-not (Test-AgentTool "Use the read tool to read myai-read-check.txt in the current directory. Then reply with exactly the file content and nothing else." "read" "hello, world!")) {
                 Fail "OPENCODE_READ_FAILED"
             }
             Log "opencode_read_ok"
+            Log "bench_opencode_read_ms=$((Get-Ms) - $AgentReadStart)"
+            $AgentGrepStart = Get-Ms
             if (-not (Test-AgentTool "Use the grep tool to search for rg-needle-7c21 in the current directory. Then reply with the matching file name and line text and nothing else." "grep" "rg-needle-7c21")) {
                 Fail "OPENCODE_RG_FAILED"
             }
             Log "opencode_rg_ok"
+            Log "bench_opencode_grep_ms=$((Get-Ms) - $AgentGrepStart)"
             Log "check_ok"
         } finally {
             Pop-Location

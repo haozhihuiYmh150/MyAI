@@ -58,6 +58,13 @@ jobs:
           [ "$(find extracted/home/.local/share/opentui/tree-sitter/languages -type f -name '*.wasm' | wc -l)" -eq 23 ]
           [ "$(find extracted/home/.local/share/opentui/tree-sitter/queries -type f -name '*.scm' | wc -l)" -eq 36 ]
           [ -f extracted/home/.local/share/opentui/tree-sitter/.myai-parsers-id ]
+      - name: Benchmark local CPU inference
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          MYAI_THREADS: "2"
+          MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
+        run: python tests/benchmark.py --package extracted --output benchmark.json
       - name: Verify flat release and OpenCode read/rg smoke
         if: runner.os == 'Windows'
         shell: powershell
@@ -75,6 +82,19 @@ jobs:
           if ((Get-ChildItem "extracted\home\.local\share\opentui\tree-sitter\languages" -Filter *.wasm).Count -ne 23) { exit 1 }
           if ((Get-ChildItem "extracted\home\.local\share\opentui\tree-sitter\queries" -Filter *.scm).Count -ne 36) { exit 1 }
           if (-not (Test-Path "extracted\home\.local\share\opentui\tree-sitter\.myai-parsers-id")) { exit 1 }
+      - name: Benchmark local CPU inference
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          MYAI_THREADS: "2"
+          MYAI_RUNTIME_DIR: ${{ runner.temp }}\myai-runtime
+        run: python tests/benchmark.py --package extracted --output benchmark.json
+      - name: Upload benchmark result
+        uses: actions/upload-artifact@v4
+        with:
+          name: myai-benchmark-${{ matrix.package }}
+          path: benchmark.json
+          if-no-files-found: error
       - name: Upload package diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -87,3 +107,52 @@ jobs:
             extracted/logs/**/launcher.log
             extracted/logs/**/error.json
           if-no-files-found: ignore
+
+  publish-benchmark:
+    name: Publish benchmark report
+    needs: package
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download benchmark artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: myai-benchmark-*
+          path: benchmark-results
+      - name: Render benchmark SVG
+        run: |
+          python tests/render_benchmark.py benchmark-results \
+            --output-dir benchmark-out \
+            --commit "$GITHUB_SHA" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+      - name: Publish benchmark branch
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin benchmarks >/dev/null 2>&1; then
+            git fetch origin benchmarks
+            git checkout -B benchmarks FETCH_HEAD
+          else
+            git checkout --orphan benchmarks
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          cp benchmark-out/latest.svg latest.svg
+          cp benchmark-out/latest.json latest.json
+          mkdir -p history
+          cp benchmark-out/history.json "history/${GITHUB_SHA}.json"
+          git add latest.svg latest.json "history/${GITHUB_SHA}.json"
+          if git diff --cached --quiet; then
+            echo "No benchmark changes"
+          else
+            git commit -m "chore: update benchmark for ${GITHUB_SHA::7}"
+            git push origin HEAD:refs/heads/benchmarks
+          fi

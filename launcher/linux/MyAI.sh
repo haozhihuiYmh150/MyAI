@@ -9,6 +9,14 @@ mkdir -p "$SESSION"
 LOG="$SESSION/launcher.log"
 log() { printf '%s\n' "$*" >> "$LOG"; printf '%s\n' "$*"; }
 fail() { log "error=$1"; printf '{"code":"%s"}\n' "$1" > "$SESSION/error.json"; exit 1; }
+now_ms() {
+  local ns
+  ns="$(date +%s%N 2>/dev/null || true)"
+  case "$ns" in
+    ''|*[!0-9]*) printf '%s\n' "$(( $(date +%s) * 1000 ))" ;;
+    *) printf '%s\n' "$(( ns / 1000000 ))" ;;
+  esac
+}
 
 ENV_MIN_DRAM="${MYAI_MIN_DRAM_GB:-}"
 ENV_MIN_VRAM="${MYAI_MIN_VRAM_GB:-}"
@@ -42,6 +50,7 @@ else
   fi
   RUNTIME_CACHE="$RUNTIME_BASE/$MYAI_RUNTIME_ID"
   if [ ! -f "$RUNTIME_CACHE/.ready" ]; then
+    RUNTIME_EXTRACT_START_MS="$(now_ms)"
     ARCHIVE="$ROOT/$MYAI_RUNTIME_ARCHIVE"
     [ -f "$ARCHIVE" ] || fail "RUNTIME_ARCHIVE_MISSING"
     if [ -n "${MYAI_RUNTIME_SHA256:-}" ]; then
@@ -72,6 +81,7 @@ else
     rm -rf "$RUNTIME_CACHE"
     mv "$tmp_runtime" "$RUNTIME_CACHE"
     log "runtime_extracted"
+    log "bench_runtime_extract_ms=$(( $(now_ms) - RUNTIME_EXTRACT_START_MS ))"
   fi
   RUNTIME_ROOT="$RUNTIME_CACHE"
 fi
@@ -277,6 +287,7 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
+SERVER_START_MS="$(now_ms)"
 log "server_start"
 if [ -n "$GPU_MODE" ]; then
   if [ "$GPU_MODE" = "cuda" ]; then export CUDA_VISIBLE_DEVICES="$GPU_INDEX"; fi
@@ -289,6 +300,7 @@ else
   if ! start_llama "cpu" "$LLAMA_CPU" "0" "off" 240; then fail "LLAMA_START_FAILED"; fi
 fi
 log "server_ready"
+log "bench_server_ready_ms=$(( $(now_ms) - SERVER_START_MS ))"
 
 props="$(http_get "http://127.0.0.1:$PORT/props" 2>/dev/null || true)"
 context="$(printf '%s' "$props" | grep -oE '"n_ctx"[[:space:]]*:[[:space:]]*[0-9]+' | head -1 | grep -oE '[0-9]+' || true)"
@@ -360,6 +372,7 @@ if [ "${MYAI_CHECK:-0}" = "agent" ]; then
   cd "$WORKSPACE"
   export PWD="$WORKSPACE"
   log "opencode_agent_start"
+  AGENT_READ_START_MS="$(now_ms)"
   set +e
   output="$("$OPENCODE" run --pure --auto --format json --model "llama.cpp/$ALIAS" "Use the read tool to read myai-read-check.txt in the current directory. Then reply with exactly the file content and nothing else." 2>/dev/null)"
   rc=$?
@@ -369,6 +382,8 @@ if [ "${MYAI_CHECK:-0}" = "agent" ]; then
     fail "OPENCODE_READ_FAILED"
   fi
   log "opencode_read_ok"
+  log "bench_opencode_read_ms=$(( $(now_ms) - AGENT_READ_START_MS ))"
+  AGENT_GREP_START_MS="$(now_ms)"
   set +e
   output="$("$OPENCODE" run --pure --auto --format json --model "llama.cpp/$ALIAS" "Use the grep tool to search for rg-needle-7c21 in the current directory. Then reply with the matching file name and line text and nothing else." 2>/dev/null)"
   rc=$?
@@ -378,6 +393,7 @@ if [ "${MYAI_CHECK:-0}" = "agent" ]; then
     fail "OPENCODE_RG_FAILED"
   fi
   log "opencode_rg_ok"
+  log "bench_opencode_grep_ms=$(( $(now_ms) - AGENT_GREP_START_MS ))"
   log "check_ok"
   exit 0
 fi

@@ -17,54 +17,57 @@
 
 ## 为什么做 MyAI？
 
-我希望在一台连不上外网的电脑上，也能像打开普通软件一样用上 AI 编程助手。
+我一直觉得，使用本地 AI 不应该先变成一份部署工程。
 
-在公司内网或实验室里，代码可能不能发给云端服务。自己部署本地模型，又要选模型、配推理服务、接上编程工具。有时直到断网后第一次搜索代码，才发现还缺一个依赖。
+在不能联网的电脑上使用 AI 编程助手，原本要自己选模型、配推理服务、接上编程工具，还要准备代码搜索和语法高亮资源。真正到了断网环境，往往第一次搜索代码才发现少了一个依赖，第一次渲染代码块才发现高亮解析器还要联网下载。
 
-MyAI 把这些准备工作放在打包时完成。**一个目录里就有模型、编程助手、代码搜索工具和常用语言的语法高亮资源。** 换到另一台同平台的电脑，复制目录即可，不用从头配置。没有合适的显卡，也能用 CPU 跑。
+MyAI 把这些准备工作放在打包时完成。换到另一台同平台的电脑，复制目录即可，不用从头配置；没有合适的显卡，也能用 CPU 跑。
 
-## 接手一个陌生项目，从哪里看起？
+## 适合谁？
 
-把项目副本放进 MyAI 包目录下的 `workspace/`，启动后直接问：
+- **内网 / 隔离环境的开发工程师**：不能使用云端 Coding Agent，但希望在本机读代码、查调用链、改文件。
+- **高校和实验室研究生**：实验机器不能联网，或每次换机器都要重新配置环境。
+- **不想支付订阅费的个人开发者**：希望有一个不需要 API Key、不按 Token 计费的本地编程助手。
+- **需要把 AI 带到多台电脑的团队**：用 U 盘或内网目录分发同一个绿色包。
+
+如果单位对数据安全、审计或行业合规有明确要求，可以把本地推理作为方案的一部分，但 MyAI 本身不替代合规认证。
+
+## 不只是聊天框
+
+把项目副本放进 MyAI 包目录下的 `workspace/`，启动后可以直接让它处理本地文件：
 
 > 帮我找到这个项目的启动入口，沿着调用链看看配置文件是怎么加载的。列出关键文件和函数，先不要改代码。
 
-MyAI 可以自己搜索文件、阅读相关代码。你不必先挑出几十个文件，再把它们逐段贴进聊天框。看完分析，还可以接着问：
+> 找出这个目录下所有调用 `foo()` 的位置，或分析这份报错日志，先给出修复方案。
 
-> 如果配置文件不存在，用户会看到什么？给我一个更清楚的错误提示，先展示修改方案。
+> 给这段代码添加中文注释，再为项目补一份简短的 README。
+
+MyAI 可以自己搜索和阅读本地代码，不需要你先挑出文件逐段粘贴到聊天框；修改文件前会按权限设置向你确认。
 
 ---
 
 ## 下载与启动
 
-### 1. 下载
-
-打开上方对应平台的下载页，展开 **Assets**。除 GitHub 自动生成的两个 `Source code` 源码包外，**把同一版本、同一平台的其余文件全部下载到一个目录**，保留原文件名。用 U 盘转移时，把整个目录复制到目标电脑的可写位置。
-
-每个包通常包含：
-
-```text
-MyAI.bat + MyAI.ps1                 # Windows 启动文件
-MyAI.sh + MyAI.desktop             # Linux 脚本和桌面入口（旧版只有脚本）
-MyAI-*.runtime.tar.gz               # 首次启动自动解压的运行时
-*.gguf                              # 模型切片（默认 4 片）
-runtime.env                         # 模型入口、版本和资源限制
-manifest.json                       # 文件校验和与包信息
-SHA256SUMS                          # Release 校验文件
-```
-
-### 2. 启动
+打开上方对应平台的下载页，展开 **Assets**。除 GitHub 自动生成的两个 `Source code` 源码包外，**把同一版本、同一平台的其余文件全部下载到一个目录**，保留原文件名。用 U 盘转移时，复制整个目录到目标电脑的可写位置。
 
 - **Windows**：双击 `MyAI.bat`，保留同目录的 `MyAI.ps1`。
-- **Linux 桌面**：如果包中包含 `MyAI.desktop`，将它和 `MyAI.sh` 放在一起。确认来源可信后，右键选择「允许启动」或在属性中允许执行，再双击 `MyAI.desktop`。
-- **Linux 终端**：如果桌面环境不支持该入口、双击打开了文本编辑器，或使用旧版包，在包目录运行 `bash ./MyAI.sh` 即可，无需 `chmod`。
-- macOS：双击 `MyAI.command`（实验性，尚未完成真机验证）
+- **Linux 桌面**：确认来源可信后，右键 `MyAI.desktop` 选择「允许启动」或在属性中允许执行，再双击启动。
+- **Linux 终端**：运行 `bash ./MyAI.sh` 即可，无需 `chmod`。
 
-首次启动会把 runtime 解压到本地缓存，之后启动会跳过解压。模型切片保持未压缩，直接从包目录加载。
+首次启动会把 runtime 解压到本地缓存，之后启动会跳过解压。模型切片保持未压缩，直接从包目录加载。启动后进入 OpenCode 终端界面，模型列表中显示的模型名是 **`MyAI-9B`**。
 
-### 3. 开始使用
+### 包内有什么
 
-启动成功后进入 OpenCode 终端界面，在本地工作区里让 Agent 阅读代码、搜索文件或修改项目。模型列表中显示的模型名是 **`MyAI-9B`**。
+| 组件 | 作用 |
+|---|---|
+| MyAI Launcher | 检查环境、解压 runtime、启动/清理 llama-server、生成 OpenCode 配置 |
+| llama.cpp `llama-server` | 加载本地 GGUF 模型，提供 OpenAI-compatible 接口 |
+| OpenCode | 终端 Agent 界面，提供 read/grep/编辑等工具 |
+| 本地模型 | 固定为 `MyAI-9B`，发布包不提供运行时模型商店 |
+| ripgrep | 离线代码搜索，避免 OpenCode 运行时临时下载 |
+| OpenTUI tree-sitter 资源 | 常用代码语言的离线语法高亮解析器和高亮查询 |
+
+打包工具另支持 DFlash 变体包（额外包含约 0.7GB draft 模型）；CI 已覆盖 Linux/Windows 的构建与启动测试，是否更快取决于硬件、上下文和任务类型。
 
 ---
 
@@ -72,51 +75,45 @@ SHA256SUMS                          # Release 校验文件
 
 | 项目 | 建议 |
 |---|---|
-| 系统 | Windows x64 / Linux x64；macOS 暂未充分验证 |
+| 系统 | Windows x64 / Linux x64 |
 | 内存 | 建议至少 16GB 可用内存 |
 | 磁盘 | 至少 8GB 可用空间 |
 | GPU | 可选；NVIDIA GPU 建议至少 8GB 显存，自动尝试 CUDA |
 | CPU | 可运行，但速度明显慢于 GPU |
 | 首次启动 | 需要先解压 runtime，耗时比后续启动长 |
 
-Linux CUDA 运行时需要 glibc 2.38+；更老的系统会自动记录 `cuda_unavailable` 并回退 CPU。
+Linux CUDA 运行时需要 glibc 2.38+；更老的系统会自动记录 `cuda_unavailable` 并回退 CPU。macOS 暂未提供用户下载入口，Metal 真机验证后再发布。
 
----
+## 为什么包体约 6.6GB？
 
-## 包内有什么
+因为下载的是一个完整的本地 AI，而不是一个还要联网取模型的客户端。
 
-| 组件 | 作用 |
-|---|---|
-| MyAI Launcher | 检查环境、解压 runtime、启动/清理 llama-server、生成 OpenCode 配置 |
-| llama.cpp `llama-server` | 加载本地 GGUF 模型，提供 OpenAI-compatible 接口 |
-| OpenCode | 终端 Agent 界面，提供 read/grep/编辑等工具 |
-| 本地模型 | 默认固定为 `MyAI-9B`，发布包不提供运行时模型商店 |
-| ripgrep | 离线代码搜索，避免 OpenCode 运行时临时下载 |
-| OpenTUI tree-sitter 资源 | 常用代码语言的离线语法高亮解析器和高亮查询 |
+| 内容 | 约占用 | 用途 |
+|---|---:|---|
+| 本地 AI 模型 | 约 5.8GB | 在你的电脑上完成推理 |
+| CPU/GPU 推理引擎、Agent、代码搜索与语法高亮资源 | 约 0.8GB | 提供完整离线运行环境 |
+| 合计 | 约 6.6GB | 下载后无需再下载模型或运行时 |
 
-### DFlash 变体
+不需要额外安装 Python、Node.js 或 CUDA Toolkit，也不需要注册账号或购买 API 服务；一次下载，可在兼容电脑之间复制复用。
 
-打包工具支持独立的 DFlash 变体包，使用 DFlash draft 进行推测解码；CI 已覆盖 Linux/Windows 构建与启动测试。是否更快取决于硬件、上下文和任务类型，普通包保持默认 MTP 配置。
+## 性能实测
+
+以下结果由 GitHub Actions 在无 GPU、2 个 CPU 线程下运行真实 9B 模型和 OpenCode Agent 自动生成；每次 push 到 `main` 后更新。
+
+![MyAI CPU benchmark](https://raw.githubusercontent.com/haozhihuiYmh150/MyAI/benchmarks/latest.svg)
+
+[查看原始 JSON](https://raw.githubusercontent.com/haozhihuiYmh150/MyAI/benchmarks/latest.json) · [测试历史](https://github.com/haozhihuiYmh150/MyAI/tree/benchmarks/history)
+
+测试环境为 CI 虚拟机，CPU 型号与负载可能变化；结果用于了解纯 CPU 可用性，不代表所有设备或 GPU 性能。
 
 ---
 
 ## 离线与隐私
 
-MyAI 默认把运行时和外部网络隔离：
-
-- 模型、`llama-server`、OpenCode、ripgrep、tree-sitter 语言资源均随包提供
-- 启动器在启动前设置本机 NO_PROXY，并避免依赖外网下载
-- Agent 配置默认只启用本地 `llama.cpp` provider
-- `llama-server` 只监听 `127.0.0.1`
-- 默认权限：`read` 允许，其他操作和外部目录访问默认询问
-
-注意：首次启动需要准备好完整包；CPU 模式速度有限；“离线可用”不等于对所有模型/硬件/插件生态做兼容性承诺。
-
-### 日志
-
-每次启动创建独立 session 日志，记录硬件、后端选择、版本、校验和生命周期信息。日志不会记录 Prompt、模型回答、文档内容、密钥、主机名、用户名、序列号、MAC 地址或完整路径，也不会自动上传。详见 [docs/logging.md](docs/logging.md)。
-
----
+- 模型、运行时、OpenCode、ripgrep 和 tree-sitter 资源均随包提供，启动前设置本机 `NO_PROXY`，不依赖外网下载。
+- Agent 配置默认只启用本地 `llama.cpp` provider；`llama-server` 只监听 `127.0.0.1`。
+- 默认权限：`read` 允许，其他操作和外部目录访问默认询问。
+- 每次启动创建独立日志目录，记录硬件、版本、校验和生命周期信息；不记录 Prompt、模型回答、文档内容、密钥、主机名、用户名、序列号、MAC 地址或完整路径，也不会自动上传。详见 [docs/logging.md](docs/logging.md)。
 
 ## 当前状态
 
@@ -127,15 +124,14 @@ MyAI 默认把运行时和外部网络隔离：
 - 四个 CI 包：默认 Linux/Windows + DFlash Linux/Windows
 - OpenCode `read` / `grep` 工具 smoke test
 - 离线预置 23 种常用语言的 OpenTUI tree-sitter 解析器
-- 模型列表显示名统一为 `MyAI-9B`
-- 模型按 <2GiB 切片，启动器自动加载首个切片并发现其余切片
+- main CI 自动生成 CPU 性能报告到 `benchmarks` 分支
 
 暂未完成/不承诺：
 
-- macOS Metal 真机验证
-- Windows 完整交互式 TUI/桌面体验的长期稳定性验证
-- 所有显卡和所有模型的开箱即用
-- 扫描件 OCR、复杂 Office 排版还原、行业合规认证
+- macOS Metal 真机验证（暂不放入用户下载入口）
+- Windows 完整交互式体验的长期稳定性验证
+- 所有显卡和所有模型的开箱即用、行业合规认证
+- 扫描件 OCR、复杂 Office 排版还原
 - CUDA 12.8 glibc 2.38+ 以外老系统的 GPU 加速
 
 ---
@@ -146,14 +142,14 @@ MyAI 默认把运行时和外部网络隔离：
 
 ```text
 MyAI/
-  launcher/              # 三平台启动器
+  launcher/              # 平台启动器（当前发布 Linux/Windows）
   packaging/             # 下载、校验、切片、打包
     manifest.json
     opentui-parsers.json
     build.py
   docs/                  # 打包、研究、模型、日志等文档
-  tests/                 # 本地 smoke test
-  .github/workflows/     # 离线包测试与 Release 流程
+  tests/                 # smoke test 与 benchmark
+  .github/workflows/     # CI 与 Release 流程
 ```
 
 本地构建示例：
@@ -164,11 +160,9 @@ python packaging/build.py --target windows-x64-cpu --model ornith-9b-q4
 python packaging/build.py --target ubuntu-x64 --model ornith-9b-q4-dflash
 ```
 
-CI 流程：
-
-- push 到 `main` 或 PR：自动运行 `Real CPU Smoke` 和 `Offline Package Smoke`
-- 推送 `v*-windows-x64` / `v*-linux-x64` tag：运行 `Publish Release`，构建验证成功后创建 GitHub Release
-- 推荐流程：先 push `main` 等 CI 全绿，再推 tag 发布
+- push 到 `main` 或 PR：运行 `Real CPU Smoke` 和 `Offline Package Smoke`；main 成功后会更新 `benchmarks` 分支性能报告。
+- 推送 `v*-windows-x64` / `v*-linux-x64` tag：运行 `Publish Release`，构建验证成功后创建 GitHub Release。
+- 推荐流程：先 push `main` 等 CI 全绿，再推 tag 发布。
 
 [打包设计](docs/packaging.md) · [模型说明](docs/models.md) · [调研记录](docs/research.md)
 
