@@ -23,6 +23,7 @@ import web_smoke
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures" / "e2e"
 IGNORED_CHANGES = (".opencode/", ".git/")
 OFFICE_KINDS = {"sales_analysis", "reconciliation", "contract_review"}
+TEXT_INPUT_SUFFIXES = {".md", ".txt", ".json", ".csv"}
 
 
 def sha256_file(path: Path) -> str:
@@ -31,6 +32,13 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def sha256_input(path: Path) -> str:
+    if path.suffix.lower() not in TEXT_INPUT_SUFFIXES:
+        return sha256_file(path)
+    data = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(data).hexdigest()
 
 
 def extract_archive(archive: Path, destination: Path) -> None:
@@ -333,7 +341,7 @@ def prepare_workspace(case_dir: Path, task: dict, workspace: Path) -> None:
         path = workspace / relative
         if not path.is_file():
             raise RuntimeError(f"e2e input missing after copy: {relative}")
-        actual = sha256_file(path)
+        actual = sha256_input(path)
         if actual != expected_sha:
             raise RuntimeError(f"e2e input sha256 mismatch: {relative}: {actual} != {expected_sha}")
 

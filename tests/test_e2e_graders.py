@@ -23,6 +23,13 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
+def sha256_input(path: Path) -> str:
+    if path.suffix.lower() not in {".md", ".txt", ".json", ".csv"}:
+        return sha256_file(path)
+    data = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
 def write_csv(path: Path, header: list[str], rows: list[list[str]]) -> None:
     with path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
@@ -41,7 +48,7 @@ class GraderTests(unittest.TestCase):
             if "inputs" in task:
                 inputs = case_dir / task["inputs"]
                 for relative, expected in task.get("inputs_sha256", {}).items():
-                    self.assertEqual(sha256_file(inputs / relative), expected, f"{case}/{relative}")
+                    self.assertEqual(sha256_input(inputs / relative), expected, f"{case}/{relative}")
 
     def test_sales_golden_and_bad_value(self) -> None:
         expected = json.loads((FIXTURES / "retail_sales_analysis" / "expected.json").read_text(encoding="utf-8"))

@@ -1,0 +1,6 @@
+tests/fixtures/e2e/**/*.md text eol=lf
+tests/fixtures/e2e/**/*.py text eol=lf
+tests/fixtures/e2e/**/*.json text eol=lf
+tests/fixtures/e2e/**/*.xlsx binary
+tests/fixtures/e2e/**/*.docx binary
+tests/fixtures/e2e/**/*.gz binary
