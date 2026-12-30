@@ -12,13 +12,13 @@
       "queries": [
         {
           "filename": "python-124e65af.scm",
-          "url": "https://github.com/tree-sitter/tree-sitter-python/raw/refs/heads/master/queries/highlights.scm",
+          "url": "https://github.com/tree-sitter/tree-sitter-python/raw/26855eabccb19c6abf499fbc5b8dc7cc9ab8bc64/queries/highlights.scm",
           "sha256": "a6708f209381618e2b398972c8f1ccd892f0c064eab35a2a3f911c3e22e79a7e",
           "size": 1957
         },
         {
           "filename": "python-4e793201.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/python/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/python/locals.scm",
           "sha256": "370635358588e6d66e6065dd9fb1e21d864e8eb125abbf4728e573bc06ef4921",
           "size": 2699
         }
@@ -34,13 +34,13 @@
       "queries": [
         {
           "filename": "c-4f47c6db.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/c/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/c/highlights.scm",
           "sha256": "a99c4c0bf9d9b9f7de0124c529a4229fddada96d65bf5fb0c9d487266e15d483",
           "size": 6332
         },
         {
           "filename": "c-7456cbb2.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/c/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/c/locals.scm",
           "sha256": "b3ecf04dadb49555af03644686fb68c3ce3ccfd98af33f003371beb5a37652b0",
           "size": 1488
         }
@@ -56,13 +56,13 @@
       "queries": [
         {
           "filename": "cpp-16b846db.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/cpp/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/cpp/highlights.scm",
           "sha256": "69d1dbed8d49c498e93a75db6afedfb8769fa2fed455a64d588dc347281d642f",
           "size": 4904
         },
         {
           "filename": "cpp-77f8b44e.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/cpp/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/cpp/locals.scm",
           "sha256": "7047179aee75f5e85b0fadd1da4a1856b32d68d6694952738a257ca13a5e4a52",
           "size": 1847
         }
@@ -78,13 +78,13 @@
       "queries": [
         {
           "filename": "rust-58089472.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/rust/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/rust/highlights.scm",
           "sha256": "c649a4785322ab72af84874b9dc03c7a4f5d9a05de45a85919a60770d7d5457d",
           "size": 8610
         },
         {
           "filename": "rust-302c0337.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/rust/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/rust/locals.scm",
           "sha256": "a31540dbd462ba6699a5e494764aee2bbfdaea560915d708f6da4d4df4ad3ec5",
           "size": 1923
         }
@@ -100,13 +100,13 @@
       "queries": [
         {
           "filename": "go-2c6db0b6.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/go/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/go/highlights.scm",
           "sha256": "c58a7336d4834ebfbb038002c6ab033f792cd1b8d3e7e1682bdaa982bee7f6b1",
           "size": 3934
         },
         {
           "filename": "go-5299db0d.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/go/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/go/locals.scm",
           "sha256": "06e596ade8e1650c453be232c1dab5974f387a554b032b5a28c2a9ea69685d1e",
           "size": 1894
         }
@@ -122,13 +122,13 @@
       "queries": [
         {
           "filename": "java-1368d590.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/java/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/java/highlights.scm",
           "sha256": "c68c0e7e9ae36d94c9e5ab06556b34c5e8568d1ce1867043d92bbe4b3b4dcf2f",
           "size": 4425
         },
         {
           "filename": "java-aa941c7.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/java/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/java/locals.scm",
           "sha256": "8e0d7f8f8c26f42cffcae485ec308aae9ad980a646837759381a2b8ad85df3ca",
           "size": 2210
         }
@@ -150,7 +150,7 @@
         },
         {
           "filename": "kotlin-260742f1.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/master/queries/kotlin/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/kotlin/locals.scm",
           "sha256": "c97567b90fc0d306f594d9820bf3e89bd5db19fab4efcae32f31831602c4786e",
           "size": 1768
         }
@@ -166,13 +166,13 @@
       "queries": [
         {
           "filename": "csharp-30f85cda.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/c_sharp/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/c_sharp/highlights.scm",
           "sha256": "4b79059a52926e8cd08a1d80af70ba02acefb86bc8ed82315897fb104ed1a338",
           "size": 8302
         },
         {
           "filename": "csharp-1d6e857d.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/c_sharp/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/c_sharp/locals.scm",
           "sha256": "7dccbd815d6033de319708ef27d82350af5acafefeb5f4314e5b8a525cb85e80",
           "size": 825
         }
@@ -188,7 +188,7 @@
       "queries": [
         {
           "filename": "bash-20eac162.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/bash/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/bash/highlights.scm",
           "sha256": "77860b9f127ca82681e3691bba003e62d1d8dbced05e4fe96041d26fd8944656",
           "size": 5776
         }
@@ -204,7 +204,7 @@
       "queries": [
         {
           "filename": "json-256dee0a.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/json/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/json/highlights.scm",
           "sha256": "6ab09656820f0e8dac860c96dced341221284544c05308ee337727f5db937101",
           "size": 412
         }
@@ -220,7 +220,7 @@
       "queries": [
         {
           "filename": "yaml-44fb595.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/yaml/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/yaml/highlights.scm",
           "sha256": "13352b80d2ce28c3328ccb2f321e5144c3365ff6055078e00e7cff118d1488b5",
           "size": 1700
         }
@@ -236,7 +236,7 @@
       "queries": [
         {
           "filename": "toml-2e131193.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/master/queries/toml/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/toml/highlights.scm",
           "sha256": "059618709a4c7e6b287643a68282257e197c5a05cfb9d82b6ac517d32230cb12",
           "size": 394
         }
@@ -252,7 +252,7 @@
       "queries": [
         {
           "filename": "make-749d17bc.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/make/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/make/highlights.scm",
           "sha256": "49b859e9da027d79383ca896e60c4c141c9ee344a3dacfed29437a0c87593a47",
           "size": 2584
         }
@@ -268,7 +268,7 @@
       "queries": [
         {
           "filename": "diff-7f562789.scm",
-          "url": "https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-diff/master/queries/highlights.scm",
+          "url": "https://raw.githubusercontent.com/tree-sitter-grammars/tree-sitter-diff/3f1a49f4033c037654cae6c5826d0d4a447f53cc/queries/highlights.scm",
           "sha256": "6e7ac233333886d61fa0cd4186c36b7ab34fa95a86aea618ed87b60f9eaa4e4b",
           "size": 915
         }
@@ -284,7 +284,7 @@
       "queries": [
         {
           "filename": "html-3478e09e.scm",
-          "url": "https://github.com/tree-sitter/tree-sitter-html/raw/refs/heads/master/queries/highlights.scm",
+          "url": "https://github.com/tree-sitter/tree-sitter-html/raw/73a3947324f6efddf9e17c0ea58d454843590cc0/queries/highlights.scm",
           "sha256": "1ebb3811a8cdc054385b847a3aac6fbf7079faefd5b3dfab5bbad256cd5afdcf",
           "size": 197
         }
@@ -300,7 +300,7 @@
       "queries": [
         {
           "filename": "css-7ffaecc5.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/css/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/css/highlights.scm",
           "sha256": "6641fed120530bfbce5682ab88b2a8d14d99bfcd971ac9f78cd91738b4b0578a",
           "size": 1177
         }
@@ -316,13 +316,13 @@
       "queries": [
         {
           "filename": "xml-6f05cbcf.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/xml/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/xml/highlights.scm",
           "sha256": "a71142b97d01ef98027414d6598ac23536729daddfa9d979c45808c98c3c97fb",
           "size": 2472
         },
         {
           "filename": "xml-14da955a.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/xml/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/xml/locals.scm",
           "sha256": "8c08a6775731ea6ccecfdcc5bdd5c59a8349c00c2b3f9d9f69ceb481712a7305",
           "size": 472
         }
@@ -360,13 +360,13 @@
       "queries": [
         {
           "filename": "ruby-4b76fd28.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/ruby/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/ruby/highlights.scm",
           "sha256": "1cc8fc205e4cce4fe9e0d63bb1be903e49ea0f2eda77ae9368898a31ff98bc18",
           "size": 4068
         },
         {
           "filename": "ruby-7ff0cf81.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/ruby/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/ruby/locals.scm",
           "sha256": "d507cbb78f380559f314429ae9d2d654cea7abbe3f261c40ae71c3b97ea270e1",
           "size": 2385
         }
@@ -382,7 +382,7 @@
       "queries": [
         {
           "filename": "php-46c1ae79.scm",
-          "url": "https://github.com/tree-sitter/tree-sitter-php/raw/refs/heads/master/queries/highlights.scm",
+          "url": "https://github.com/tree-sitter/tree-sitter-php/raw/fe440b9e14feb12e63498e8287f4910d7009e0ae/queries/highlights.scm",
           "sha256": "a2a7367659cff3b4be09961c8117d69a9b8703bfc266f8092e089b1760f197e9",
           "size": 3207
         }
@@ -420,7 +420,7 @@
       "queries": [
         {
           "filename": "scala-45adf062.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/scala/highlights.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/scala/highlights.scm",
           "sha256": "e9e89654a7df214f4c79c28af7bc50bdb5c6cc5abb9690e3e1ce19c35b797991",
           "size": 4858
         }
@@ -436,13 +436,13 @@
       "queries": [
         {
           "filename": "swift-5d830544.scm",
-          "url": "https://raw.githubusercontent.com/alex-pinkus/tree-sitter-swift/main/queries/highlights.scm",
-          "sha256": "404722ec7a92aa3a75947b78217f90a1683e644a21d37bedec5f515c24f071b6",
-          "size": 6034
+          "url": "https://raw.githubusercontent.com/alex-pinkus/tree-sitter-swift/a223f28b98e320892e749d8d7bbee05173ed08d4/queries/highlights.scm",
+          "sha256": "26274394c8e86c19342e33d9b3728fb34398455df90144976ea8b8024caef0e2",
+          "size": 6056
         },
         {
           "filename": "swift-42e234e2.scm",
-          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/refs/heads/master/queries/swift/locals.scm",
+          "url": "https://raw.githubusercontent.com/nvim-treesitter/nvim-treesitter/cf12346a3414fa1b06af75c79faebe7f76df080a/queries/swift/locals.scm",
           "sha256": "25a2cc839769cdd69791e9db4832fd232844b7e69a86231a34d046c55d883e52",
           "size": 419
         }

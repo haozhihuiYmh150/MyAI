@@ -42,10 +42,17 @@ def find_binary(root: Path, name: str) -> Path:
 
 def fetch(info: dict, cache_dir: Path) -> Path:
     path = cache_dir / info["filename"]
-    if not path.is_file():
-        download(info["url"], path)
-    verify(path, info["sha256"])
-    return path
+    for attempt in range(2):
+        if not path.is_file():
+            download(info["url"], path)
+        try:
+            verify(path, info["sha256"])
+            return path
+        except RuntimeError:
+            path.unlink(missing_ok=True)
+            if attempt == 1:
+                raise
+    raise RuntimeError(f"Unable to fetch verified artifact: {info['filename']}")
 
 
 def load_opentui_parsers(repo: Path, manifest: dict) -> dict:
