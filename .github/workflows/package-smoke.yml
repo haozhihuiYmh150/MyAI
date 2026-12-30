@@ -67,11 +67,6 @@ jobs:
           [ "$(find extracted/home/.local/share/opentui/tree-sitter/languages -type f -name '*.wasm' | wc -l)" -eq 23 ]
           [ "$(find extracted/home/.local/share/opentui/tree-sitter/queries -type f -name '*.scm' | wc -l)" -eq 36 ]
           [ -f extracted/home/.local/share/opentui/tree-sitter/.myai-parsers-id ]
-      - name: Verify bundled Office Python
-        shell: bash
-        env:
-          MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
-        run: python tests/office_smoke.py --package extracted --output office-smoke.json
       - name: Benchmark local CPU inference
         if: runner.os == 'Linux'
         shell: bash
@@ -98,6 +93,11 @@ jobs:
           if ((Get-ChildItem "extracted\home\.local\share\opentui\tree-sitter\languages" -Filter *.wasm).Count -ne 23) { exit 1 }
           if ((Get-ChildItem "extracted\home\.local\share\opentui\tree-sitter\queries" -Filter *.scm).Count -ne 36) { exit 1 }
           if (-not (Test-Path "extracted\home\.local\share\opentui\tree-sitter\.myai-parsers-id")) { exit 1 }
+      - name: Verify bundled Office Python
+        shell: bash
+        env:
+          MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
+        run: python tests/office_smoke.py --package extracted --output office-smoke.json
       - name: Benchmark local CPU inference
         if: runner.os == 'Windows'
         shell: powershell
