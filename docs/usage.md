@@ -37,10 +37,10 @@ Web 服务只监听本机 `127.0.0.1`。**关闭浏览器标签页不会停止�
 | 标准版内容 | 下载大小 | 用途 |
 |---|---:|---|
 | GGUF 模型分片 | 约 5.8 GB | 在本机推理，OpenCode 中显示为 `MyAI-9B` |
-| 运行时压缩包、启动器和配置 | 约 0.8 GB | 包含 llama.cpp、OpenCode、ripgrep 和 OpenTUI 语法资源 |
-| 合计 | 约 6.6 GB | 不含解压后的本机缓存 |
+| 运行时压缩包、启动器和配置 | 约 0.85 GB | 包含 llama.cpp、OpenCode、ripgrep、OpenTUI 语法资源，以及内置 Python 3.12 办公环境 |
+| 合计 | 约 6.7 GB | 不含解压后的本机缓存 |
 
-无需另装 Python、Node.js 或 CUDA Toolkit。DFlash 变体另带约 0.7 GB 的草稿模型，速度取决于硬件、上下文和任务，详见[模型说明](models.md)。
+无需另装 Python、Node.js 或 CUDA Toolkit。内置 Python 3.12 已随包提供 `openpyxl`（读写 `.xlsx`）、`python-docx`（读写 `.docx`）、`lxml` 和标准库 `csv`/`json`/`sqlite3`，适合离线处理销售表格、财务清单和合同文档；不包含 `pandas`、`numpy` 或 OCR。Launcher 会把该 Python 放到 `PATH` 前面，并通过 `home/.config/opencode/AGENTS.md` 告知助手可用的工具。DFlash 变体另带约 0.7 GB 的草稿模型，速度取决于硬件、上下文和任务，详见[模型说明](models.md)。
 
 首次启动会校验并解压运行时到发布目录内的 `.myai/runtime/`。随后命中同一版本的缓存时会跳过解压。日志写入 `logs/`；工作区默认是 `workspace/`（可用文件夹选择框改为其他目录，选择结果保存在 `config/workspace`）；OpenCode 主目录写入 `home/`。Launcher 会把 OpenCode 的 HOME、XDG config/data/cache/state（以及 Windows 的 APPDATA/LOCALAPPDATA）重定向到 `home/`，并把 `TMPDIR`/`TEMP`/`TMP` 指向 `.myai/tmp/`；生成的 `opencode.json` 也写到 `home/.config/opencode/opencode.json`，通过 `OPENCODE_CONFIG` 传入并禁用项目级配置，因此不会再向工作区写入配置文件，OpenCode 的配置、会话数据和日志（包括该版本使用的 `opencode.db`，如有）都落在发布目录内。模型分片不会解压或合并，运行时直接从发布目录加载，不能只保留第一个分片。
 
@@ -54,6 +54,6 @@ Windows 的 `MyAI.bat` 需要同目录的 `MyAI.ps1`。Linux 桌面若没有「�
 
 启动器的诊断日志记录硬件、版本、校验和启停状态，不记录提问、模型回答、文档内容、密钥或完整路径。OpenCode 会话历史与启动器日志是两回事，详见[日志说明](logging.md)。
 
-Linux 和 Windows 的 CI 分别覆盖标准包和 DFlash 包的构建、CPU 启动、OpenCode `read` / `grep` 工具调用，以及 23 种语言的 OpenTUI 解析器预置。Linux CI 还会用 Playwright 验证 OpenCode Web API 与界面，并用 `tests/launcher_ui_smoke.py` 验证启动器优先启动 Web、Web 启动失败回退 CLI、无图形环境跳过 Web 的分支以及工作区选择结果保存；Windows CI 用 `tests/launcher_windows_smoke.py` 验证工作区配置、Web 优先启动和 Web 启动失败回退 CLI。`main` 分支的标准包测试还会生成[性能报告](../README.md#性能实测)。这些检查不能证明特定显卡的 CUDA 性能、GPU 失败回退在所有机器上都有效，或 Windows 交互界面长期稳定。
+Linux 和 Windows 的 CI 分别覆盖标准包和 DFlash 包的构建、CPU 启动、OpenCode `read` / `grep` 工具调用、23 种语言的 OpenTUI 解析器预置，以及内置 Office Python 的 `.xlsx`/`.docx`/CSV/SQLite 读写自检。Linux CI 还会用 Playwright 验证 OpenCode Web API 与界面，并用 `tests/launcher_ui_smoke.py` 验证启动器优先启动 Web、Web 启动失败回退 CLI、无图形环境跳过 Web 的分支以及工作区选择结果保存；Windows CI 用 `tests/launcher_windows_smoke.py` 验证工作区配置、Web 优先启动和 Web 启动失败回退 CLI。`main` 分支的标准包测试还会生成[性能报告](../README.md#性能实测)。这些检查不能证明特定显卡的 CUDA 性能、GPU 失败回退在所有机器上都有效，或 Windows 交互界面长期稳定。
 
 macOS Metal 尚待真机验证。项目不承诺兼容任意模型和显卡，也不以扫描件 OCR 或复杂 Office 排版还原为目标。

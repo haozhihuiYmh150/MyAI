@@ -50,6 +50,11 @@ def opencode_environment(root: Path, runtime_root: Path) -> dict[str, str]:
     for key in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "all_proxy"):
         env.pop(key, None)
     rg = bench.find_binary(runtime_root / "runtime" / "rg", {"rg", "rg.exe"})
+    office_python = runtime_root / "runtime" / "office-python" / "python"
+    office_ready = (office_python / "bin" / "python3").is_file() or (office_python / "python.exe").is_file()
+    path_entries = [str(rg.parent)]
+    if office_ready:
+        path_entries.append(str(office_python / "bin") if (office_python / "bin").is_dir() else str(office_python))
     env.update({
         "HOME": str(home),
         "USERPROFILE": str(home),
@@ -59,10 +64,18 @@ def opencode_environment(root: Path, runtime_root: Path) -> dict[str, str]:
         "XDG_DATA_HOME": str(home / ".local/share"),
         "XDG_CACHE_HOME": str(home / ".cache"),
         "XDG_STATE_HOME": str(home / ".local/state"),
-        "PATH": str(rg.parent) + os.pathsep + env.get("PATH", ""),
+        "PATH": os.pathsep.join(path_entries + [env.get("PATH", "")]),
         "NO_PROXY": "127.0.0.1,localhost",
         "no_proxy": "127.0.0.1,localhost",
+        "PYTHONUTF8": "1",
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONNOUSERSITE": "1",
     })
+    guide = runtime_root / "runtime" / "office-python" / "AGENTS.md"
+    config_dir = home / ".config" / "opencode"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    if guide.is_file():
+        shutil.copyfile(guide, config_dir / "AGENTS.md")
     return env
 
 

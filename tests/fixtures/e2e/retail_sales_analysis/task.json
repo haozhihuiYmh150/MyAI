@@ -1,0 +1,28 @@
+{
+  "name": "retail_sales_analysis",
+  "kind": "sales_analysis",
+  "description": "Analyze the complete UCI Online Retail workbook (541,909 rows) for January-November 2011 and produce verified business tables plus a Chinese management report.",
+  "inputs": "inputs",
+  "inputs_sha256": {
+    "Online Retail.xlsx": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+    "accounting_rules.md": "eb0ed6ce98a83f1327e38b7d8998d24879a2c3b709d032042c4beb6494ffe474"
+  },
+  "permission": {
+    "bash": "allow",
+    "edit": "allow",
+    "external_directory": "allow"
+  },
+  "timeout": 2400,
+  "prompt": "你是公司的经营分析助理。当前目录有 `Online Retail.xlsx` 销售明细和 `销售统计口径说明.md`。请严格按照口径说明，分析 2011 年 1 月到 11 月的经营情况。不得修改、覆盖或删除任何输入文件，不得联网，不得安装第三方包；可以使用本机已有工具编写脚本处理和核对数据。\n\n请生成以下 5 个 UTF-8 文件，文件名、表头和指标名必须一致：\n1. `summary.csv`：表头 `metric,value`，依次包含 `gross_sales`、`refunds`、`net_sales`、`valid_customers`、`repeat_customers`、`repeat_rate_percent` 六行。金额和比例只写数字。\n2. `monthly_sales.csv`：表头 `month,gross_sales,refunds,net_sales`，按月份从 `2011-01` 到 `2011-11` 写 11 行；退款写正数。\n3. `product_ranking.csv`：表头 `rank,stock_code,description,sales`，按口径取销售额前 10 名商品。\n4. `country_ranking.csv`：表头 `rank,country,sales`，排除 United Kingdom 后按口径取前 5 名国家或地区。\n5. `report.md`：中文经营分析报告，至少包含：总销售额、退款金额和净销售额；净销售额最高的月份；销售额最高的商品和前五个国家或地区；有效客户数和复购率；以及你从原始数据中发现的至少两项数据质量问题（请说明依据，不要编造）。\n\nCSV 不要加 Markdown 代码围栏。完成后请重新打开生成的文件，检查行数、合计和关键指标，再给出简要交付说明。",
+  "checks": {
+    "required_tools_any": ["bash"],
+    "forbidden_tools": ["webfetch"],
+    "required_files": [
+      "summary.csv",
+      "monthly_sales.csv",
+      "product_ranking.csv",
+      "country_ranking.csv",
+      "report.md"
+    ]
+  }
+}

@@ -77,6 +77,59 @@ def install_opentui_parsers(runtime_dir: Path, cache_dir: Path, parser_manifest:
     return language_count, query_count
 
 
+def load_office_python(repo: Path, platform: str) -> dict:
+    path = repo / "packaging/office-python.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if platform not in data.get("artifacts", {}):
+        raise RuntimeError(f"Office Python runtime is not configured for {platform}")
+    if platform not in data.get("wheels", {}):
+        raise RuntimeError(f"Office Python wheels are not configured for {platform}")
+    return data
+
+
+def install_office_python(
+    runtime_dir: Path,
+    cache_dir: Path,
+    office_manifest: dict,
+    platform: str,
+    guide: Path,
+) -> int:
+    info = office_manifest["artifacts"][platform]
+    office_root = runtime_dir / "office-python"
+    with tarfile.open(fetch(info, cache_dir), "r:gz") as package:
+        members = []
+        for member in package.getmembers():
+            stripped = member.name.lstrip("./")
+            if stripped == "python/share/terminfo" or stripped.startswith("python/share/terminfo/"):
+                continue
+            members.append(member)
+        if sys.version_info >= (3, 12):
+            package.extractall(office_root, members=members, filter="data")
+        else:
+            package.extractall(office_root, members=members)
+    python_home = office_root / "python"
+    site_packages = python_home / info["site_packages"]
+    site_packages.mkdir(parents=True, exist_ok=True)
+    wheels = office_manifest["wheels"][platform]
+    for wheel in wheels:
+        wheel_path = fetch(wheel, cache_dir)
+        with zipfile.ZipFile(wheel_path) as package:
+            for member in package.infolist():
+                name = Path(member.filename)
+                if name.is_absolute() or ".." in name.parts:
+                    raise RuntimeError(f"Unsafe wheel entry: {member.filename}")
+            package.extractall(site_packages)
+    if os.name != "nt":
+        for name in ("python3", "python3.12", "python"):
+            binary = python_home / "bin" / name
+            if binary.exists():
+                binary.chmod(binary.stat().st_mode | 0o111)
+    if not guide.is_file():
+        raise RuntimeError(f"Office guide not found: {guide}")
+    shutil.copyfile(guide, office_root / "AGENTS.md")
+    return len(wheels)
+
+
 def resolve_platform(target: str, manifest: dict) -> str:
     platforms = manifest["llama_cpp"].get("platforms", {})
     if target in platforms:
@@ -173,6 +226,7 @@ def write_runtime_env(
         "MYAI_LLAMA_VERSION": manifest["llama_cpp"]["version"],
         "MYAI_OPENCODE_VERSION": manifest["opencode"]["version"],
         "MYAI_RIPGREP_VERSION": manifest["ripgrep"]["version"],
+        "MYAI_OFFICE_PYTHON_VERSION": runtime["office_python"]["version"],
         "MYAI_RUNTIME_ARCHIVE": runtime["archive"],
         "MYAI_RUNTIME_SHA256": runtime["sha256"],
         "MYAI_RUNTIME_ID": runtime["id"],
@@ -199,6 +253,7 @@ def write_release_manifest(path: Path, manifest: dict, target: str, name: str, m
             "llama_cpp": manifest["llama_cpp"]["version"],
             "opencode": manifest["opencode"]["version"],
             "ripgrep": manifest["ripgrep"]["version"],
+            "office_python": runtime["office_python"],
             "opentui_parsers": runtime["opentui_parsers"],
         },
         "model": {
@@ -247,6 +302,7 @@ def build(args: argparse.Namespace) -> Path:
         raise ValueError(f"Unknown model: {model_name}")
     model = manifest["models"][model_name]
     opentui_parsers = load_opentui_parsers(repo, manifest)
+    office_manifest = load_office_python(repo, platform)
     cache_dir = Path(args.cache_dir).resolve()
     dist_dir = Path(args.dist_dir).resolve()
     cache_dir.mkdir(parents=True, exist_ok=True)
@@ -305,6 +361,13 @@ def build(args: argparse.Namespace) -> Path:
             rg_binary.chmod(rg_binary.stat().st_mode | 0o111)
 
         parser_languages, parser_queries = install_opentui_parsers(runtime_dir, cache_dir, opentui_parsers)
+        office_packages = install_office_python(
+            runtime_dir,
+            cache_dir,
+            office_manifest,
+            platform,
+            repo / "packaging/office-python/AGENTS.md",
+        )
 
         archive_name = f"{name}.runtime.tar.gz"
         make_runtime_archive(runtime_dir, package_stage / archive_name)
@@ -313,6 +376,10 @@ def build(args: argparse.Namespace) -> Path:
             "archive": archive_name,
             "sha256": runtime_sha,
             "id": runtime_sha[:16],
+            "office_python": {
+                "version": office_manifest["version"],
+                "packages": office_packages,
+            },
             "opentui_parsers": {
                 "languages": parser_languages,
                 "queries": parser_queries,
@@ -376,6 +443,7 @@ def build(args: argparse.Namespace) -> Path:
     print(f"Release directory: {package_root}", flush=True)
     print(f"Runtime archive: {archive_name} ({runtime_sha})", flush=True)
     print(f"OpenTUI parsers: {parser_languages} languages, {parser_queries} queries", flush=True)
+    print(f"Office Python: {office_manifest['version']} ({office_packages} packages)", flush=True)
     for shard in shards:
         print(f"Model shard: {shard.name} ({shard_sizes[shard.name]} bytes)", flush=True)
     return package_root

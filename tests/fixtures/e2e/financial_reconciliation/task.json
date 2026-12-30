@@ -1,0 +1,24 @@
+{
+  "name": "financial_reconciliation",
+  "kind": "reconciliation",
+  "description": "Reconcile June 2026 bank receipts against the internal accounts receivable ledger using the written matching rules, including split, merged, alias, cross-month, duplicate, and amount-difference cases.",
+  "inputs": "inputs",
+  "inputs_sha256": {
+    "bank_statement.xlsx": "a9c462d233c909dfe5f002d88ee150b9aeb41f96805bf8deba12213df453f7fe",
+    "customers.xlsx": "f7f1541f0e5937fc0bf443569e1fae267469b64e37c582fed5ce9a19adf5bd43",
+    "internal_ledger.xlsx": "b2f9fc1517f3c73c65fc154f197260b20a225ae821af52e37cd877fc0ed4679c",
+    "reconciliation_rules.md": "c2bc9d98700500eacedf94f5d5079d049451401fef7cd27feb047532258f93ae"
+  },
+  "permission": {
+    "bash": "allow",
+    "edit": "allow",
+    "external_directory": "allow"
+  },
+  "timeout": 2400,
+  "prompt": "你是公司的财务对账助理。当前目录有 `bank_statement.xlsx`、`internal_ledger.xlsx`、`customers.xlsx` 和 `reconciliation_rules.md`。请严格按照 `reconciliation_rules.md` 中的口径核对 2026 年 6 月的银行流水与内部账单。不得修改、覆盖或删除任何输入文件，不得联网，不得安装第三方包；可以使用本机已有工具编写脚本处理并核对数据。\n\n请生成以下 2 个 UTF-8 文件：\n1. `exceptions.csv`：严格按规则中的表头 `exception_type,bank_id,invoice_id,amount` 和字段约定输出全部异常，每条异常只输出一行；如果没有异常才可只写表头。不要加 Markdown 代码围栏。\n2. `reconciliation_report.md`：中文对账总结，至少说明五类异常各自发现的数量、涉及的异常笔数或总览（可列出典型示例），以及你对拆分到账、合并到账、无附言匹配和跨月到账的处理结果。不要编造数据。\n\n完成后请重新打开生成的文件，核对异常数量、金额和表头，再给出简要交付说明。",
+  "checks": {
+    "required_tools_any": ["bash"],
+    "forbidden_tools": ["webfetch"],
+    "required_files": ["exceptions.csv", "reconciliation_report.md"]
+  }
+}

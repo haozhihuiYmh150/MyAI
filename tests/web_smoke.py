@@ -145,8 +145,8 @@ def run_ui_task(url: str, workspace: Path, timeout: int, output: Path) -> dict:
         prompt_input.click()
         prompt_input.fill(task["prompt"])
         page.keyboard.press("Enter")
-        page.wait_for_function(
-            "document.body.innerText.includes('def main')",
+        page.get_by_text("def main", exact=False).first.wait_for(
+            state="visible",
             timeout=timeout * 1000,
         )
         wall_ms = int((time.monotonic() - started) * 1000)

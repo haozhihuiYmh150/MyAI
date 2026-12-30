@@ -332,7 +332,20 @@ foreach ($key in @("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "AL
 }
 $env:NO_PROXY = "127.0.0.1,localhost"
 $env:no_proxy = "127.0.0.1,localhost"
-$env:PATH = "$(Split-Path -Parent $Rg.FullName);$env:PATH"
+$OfficePythonRoot = Join-Path $RuntimeRoot "runtime\office-python\python"
+$OfficePython = Join-Path $OfficePythonRoot "python.exe"
+$OfficeReady = (Test-Path $OfficePython) -and (Test-Path (Join-Path $OfficePythonRoot "Lib\site-packages\openpyxl")) -and (Test-Path (Join-Path $OfficePythonRoot "Lib\site-packages\docx"))
+if ($OfficeReady) {
+    $env:PATH = "$(Split-Path -Parent $Rg.FullName);$OfficePythonRoot;$OfficePythonRoot\Scripts;$env:PATH"
+    $env:PYTHONUTF8 = "1"
+    $env:PYTHONIOENCODING = "utf-8"
+    $env:PYTHONNOUSERSITE = "1"
+    Log "office_python_ready"
+} else {
+    $OfficePython = $null
+    $env:PATH = "$(Split-Path -Parent $Rg.FullName);$env:PATH"
+    Log "office_python_unavailable"
+}
 
 $Cores = [Environment]::ProcessorCount
 $Threads = if ($env:MYAI_THREADS) { [int]$env:MYAI_THREADS } else { [Math]::Max(1, [Math]::Min(16, [int]($Cores / 2))) }
@@ -498,6 +511,10 @@ try {
     [System.IO.File]::WriteAllText($OpenCodeConfigPath, ($Config | ConvertTo-Json -Depth 12), $Utf8)
     $env:OPENCODE_CONFIG = $OpenCodeConfigPath
     $env:OPENCODE_DISABLE_PROJECT_CONFIG = "1"
+    $OfficeGuide = Join-Path $RuntimeRoot "runtime\office-python\AGENTS.md"
+    if (Test-Path $OfficeGuide) {
+        Copy-Item -Path $OfficeGuide -Destination (Join-Path $OpenCodeConfigDir "AGENTS.md") -Force
+    }
     Log "bench_startup_to_opencode_ms=$((Get-Ms) - $LaunchStart)"
 
     if ($env:MYAI_CHECK -eq "1") {
@@ -509,6 +526,15 @@ try {
         $webPort = if ($env:MYAI_WEB_PORT) { [int]$env:MYAI_WEB_PORT } else { Get-Random -Minimum 19000 -Maximum 19999 }
         if (-not (Start-WebUi $webPort)) { Fail "OPENCODE_WEB_FAILED" }
         Log "opencode_web_ok"
+        Log "check_ok"
+    } elseif ($env:MYAI_CHECK -eq "office") {
+        if (-not $OfficeReady) { Fail "OFFICE_PYTHON_MISSING" }
+        & $OfficePython -c "import openpyxl, docx, lxml, csv, json, sqlite3, sys; assert sys.version_info[:2] == (3, 12)" | Out-Null
+        if ($LASTEXITCODE -ne 0) { Fail "OFFICE_PYTHON_FAILED" }
+        $PythonOnPath = Get-Command python.exe -ErrorAction SilentlyContinue
+        if (-not $PythonOnPath) { Fail "OFFICE_PYTHON_PATH_FAILED" }
+        if ((Resolve-Path -LiteralPath $PythonOnPath.Source).Path -ne (Resolve-Path -LiteralPath $OfficePython).Path) { Fail "OFFICE_PYTHON_PATH_FAILED" }
+        Log "office_python_smoke_ok"
         Log "check_ok"
     } elseif ($env:MYAI_CHECK -eq "agent") {
         & $Rg.FullName --version | Out-Null

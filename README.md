@@ -8,7 +8,7 @@
 
 **本地推理 · 无需订阅 · 离线可用 · 可复制到其他电脑**
 
-**[下载 MyAI（Windows / Linux x64）](https://github.com/haozhihuiYmh150/MyAI/releases)** · 标准版约 6.6 GB · [下载前检查](#下载前检查) · [性能实测](#性能实测) · [启动步骤](#下载与启动)
+**[下载 MyAI（Windows / Linux x64）](https://github.com/haozhihuiYmh150/MyAI/releases)** · 标准版约 6.7 GB · [下载前检查](#下载前检查) · [性能实测](#性能实测) · [启动步骤](#下载与启动)
 
 <!-- 演示 GIF 放到 docs/demo.gif 后，取消下一行的注释。 -->
 <!-- ![启动 MyAI，搜索项目代码并给出修改建议](docs/demo.gif) -->
@@ -28,6 +28,8 @@
 > 找出这个目录下所有调用 `foo()` 的位置，按文件分组。
 
 > 给这段代码添加中文注释，再为项目补一份简短的 README。
+
+也能离线处理办公任务。发布页提供 `MyAI-Examples.zip`，内含四个与自动测试共用同一套数据的案例：Redis 源码分析、销售数据分析、财务对账和合同审阅。每个案例自带 `任务说明.txt`，选择对应的 `工作区` 即可复现；详见 [E2E 测试](docs/e2e.md)。
 
 ## 下载前检查
 
@@ -60,7 +62,7 @@
 ## 下载与启动
 
 1. 打开 [Releases](https://github.com/haozhihuiYmh150/MyAI/releases)，选择与你的系统对应的 `windows-x64` 或 `linux-x64` 版本，展开 **Assets**。
-2. 跳过 `Source code` 源码包和可选的 `MyAI-check-env` 预检脚本。**其余文件全部下载到同一个可写目录，保留原文件名，无需手动解压。**
+2. 跳过 `Source code` 源码包和可选的 `MyAI-check-env` 预检脚本。**其余文件全部下载到同一个可写目录，保留原文件名，无需手动解压。** `MyAI-Examples.zip` 是可选演示数据包，按需下载即可。
 3. Windows 双击 `MyAI.bat`。Linux 确认来源可信后，右键 `MyAI.desktop` 选择「允许启动」再双击，或在目录中运行 `bash ./MyAI.sh`。默认打开浏览器 Web 界面；无法启动 Web 时自动回退终端 TUI。首次启动可用系统文件夹选择框指定工作区（取消则使用默认 `workspace/`），之后可用 `MyAI-set-workspace.bat` / `MyAI-set-workspace.desktop` 重新选择。
 
 首次启动会自动解压运行环境，需要额外磁盘空间。启动后默认打开 Local Web GUI，直接在浏览器里提问；无法启动 Web 时进入终端 TUI。换电脑时，可用 U 盘或共享目录复制同平台的发布文件。[包内容与迁移说明](docs/usage.md#包里有什么)
@@ -104,7 +106,7 @@ python packaging/build.py --target ubuntu-x64 --model ornith-9b-q4-dflash
 - 推送 `v*-windows-x64` / `v*-linux-x64` tag：运行 `Publish Release`，构建验证成功后创建 GitHub Release。
 - 推荐流程：先 push `main` 等 CI 全绿，再推 tag 发布。
 
-[打包设计](docs/packaging.md) · [模型说明](docs/models.md) · [性能测试与自动制表](docs/benchmark.md) · [调研记录](docs/research.md)
+[打包设计](docs/packaging.md) · [模型说明](docs/models.md) · [性能测试与自动制表](docs/benchmark.md) · [E2E 测试](docs/e2e.md) · [调研记录](docs/research.md)
 
 </details>
 

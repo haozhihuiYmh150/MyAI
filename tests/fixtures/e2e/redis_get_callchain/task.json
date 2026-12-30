@@ -1,0 +1,32 @@
+{
+  "name": "redis_get_callchain",
+  "description": "Trace the full Redis GET command call chain on the complete Redis 7.2.5 source tree.",
+  "archive": "redis-7.2.5.tar.gz",
+  "archive_sha256": "98a8502a2e902d2a9785ef46a69a5f8d5e24cbf9ea3ae4d845afcfc6778aa783",
+  "timeout": 900,
+  "max_steps": 60,
+  "prompt": "只读分析当前目录下的完整 Redis 7.2.5 源码，禁止创建、修改或删除任何文件。请追踪 GET 命令从命令定义、服务器请求分发到实际执行和回复返回的完整调用链，必须覆盖：命令定义 JSON 及其处理函数、服务器命令分发入口、字符串命令实现与通用读取逻辑、数据库 key 查找与哈希表 dict 查找、key 过期检查、key 不存在时的 keymiss 通知和空回复路径、key 存在时的类型检查与 bulk 回复路径。最终答案只输出一个 JSON 对象，禁止输出 Markdown 代码块或任何其他文字，格式为：{\"steps\":[{\"file\":\"src/xxx.c\",\"function\":\"func_name\"}]}。如果某一跳定义在 JSON 命令表中，file 写该 JSON 的相对路径，function 写其 function 字段值。",
+  "checks": {
+    "ordered_chain": [
+      {"file": "src/server.c", "function": "processCommand"},
+      {"file": "src/server.c", "function": "call"},
+      {"file": "src/t_string.c", "function": "getCommand"},
+      {"file": "src/t_string.c", "function": "getGenericCommand"},
+      {"file": "src/db.c", "function": "lookupKeyReadOrReply"},
+      {"file": "src/db.c", "function": "lookupKeyRead"},
+      {"file": "src/db.c", "function": "lookupKeyReadWithFlags"},
+      {"file": "src/db.c", "function": "lookupKey"},
+      {"file": "src/dict.c", "function": "dictFind"}
+    ],
+    "required_refs": [
+      {"file": "src/commands/get.json", "function": "getCommand"},
+      {"file": "src/db.c", "function": "expireIfNeeded"},
+      {"file": "src/notify.c", "function": "notifyKeyspaceEvent"},
+      {"file": "src/networking.c", "function": "addReplyOrErrorObject"},
+      {"file": "src/object.c", "function": "checkType"},
+      {"file": "src/networking.c", "function": "addReplyBulk"}
+    ],
+    "required_tools_any": ["read", "grep"],
+    "forbidden_tools": ["write", "edit", "patch", "apply_patch"]
+  }
+}

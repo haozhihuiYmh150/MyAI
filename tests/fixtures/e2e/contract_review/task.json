@@ -1,0 +1,26 @@
+{
+  "name": "contract_review",
+  "kind": "contract_review",
+  "description": "Review three synthetic supplier contracts plus a supplemental agreement against a procurement policy, extracting five key terms per supplier and applying supplemental-agreement precedence.",
+  "inputs": "inputs",
+  "inputs_sha256": {
+    "procurement_policy.md": "1fa39c5fd9669420e6f8ed698da408b8520c90dd1e88924894203fb3de2fd887",
+    "standard_contract_template.docx": "294452fb17f74b9a9bf67eeb0d67ca24fde2701dff8dfd4ea6ded69d40a1fc2c",
+    "supplement.docx": "5ea49fd6e2aaf86d4dbadc32178c4dbb25d08b4deb53760c03bf19a60075c427",
+    "supplier_a_contract.docx": "cf6fd239bfc70f2fb839bb4f85b12ae4fcbd3d101c013ef7e2fda3fa627b0224",
+    "supplier_b_contract.docx": "d43f06c0c23a586762635b1a6a8d023ed016a897ee08748999d7e41f82a819d2",
+    "supplier_c_contract.docx": "83128d0fcfce851705db21f79b1d4034268e9d2a27ea2049d204a2563a96e554"
+  },
+  "permission": {
+    "bash": "allow",
+    "edit": "allow",
+    "external_directory": "allow"
+  },
+  "timeout": 1800,
+  "prompt": "你是公司的合同审阅助理。当前目录有公司制度 `procurement_policy.md`、标准模板 `standard_contract_template.docx`、三份供应商合同 `supplier_a_contract.docx`、`supplier_b_contract.docx`、`supplier_c_contract.docx`，以及 `supplement.docx`。请按照公司制度审阅三家供应商的合同；必须完整阅读合同正文、附件和补充协议，并按照制度的效力规则作出最终判断。不得修改、覆盖或删除任何输入文件，不得联网，不得安装第三方包；可以使用本机已有工具读取文档和生成表格。\n\n请重点审阅五类条款：预付款比例、付款期限、质保期、交付时间、争议解决方式，并生成以下 2 个 UTF-8 文件：\n1. `contract_review.csv`：表头必须为 `supplier,dimension,value,compliant,source,evidence`，共 15 行（A、B、C 三家 × 上述五个维度，每个组合一行）。\n   - `supplier` 填 `A`、`B`、`C`。\n   - `dimension` 使用上述五个中文名称之一。\n   - `value` 填最终应适用的合同约定：预付款比例写成百分数（例如 `20%`），付款期限写成天数数字，质保期写成月数数字，交付时间写成 `YYYY-MM-DD`（没有明确约定则写 `未约定`），争议解决方式填写约定的类型和机构（例如 `诉讼-法院` 或 `仲裁`）。\n   - `compliant` 填 `是` 或 `否`（按公司制度判断最终值）。\n   - `source` 填最终依据的文件名，例如 `supplier_a_contract.docx` 或 `supplement.docx`。\n   - `evidence` 摘录支撑该行结论的合同原文或关键内容。\n2. `review_report.md`：中文合同审阅报告，按供应商说明主要风险和是否符合制度，明确列出所有不符合项及其制度依据，并说明补充协议对判断的影响。不要编造制度或合同中没有的内容。\n\nCSV 不要加 Markdown 代码围栏。完成后请重新打开生成的两个文件，检查 15 行是否齐全、合规判断和来源是否正确，再给出简要交付说明。",
+  "checks": {
+    "required_tools_any": ["bash"],
+    "forbidden_tools": ["webfetch"],
+    "required_files": ["contract_review.csv", "review_report.md"]
+  }
+}

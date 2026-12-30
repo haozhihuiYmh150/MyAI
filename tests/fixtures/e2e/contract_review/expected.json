@@ -1,0 +1,192 @@
+{
+  "suppliers": [
+    "A",
+    "B",
+    "C"
+  ],
+  "dimensions": [
+    "预付款比例",
+    "付款期限",
+    "质保期",
+    "交付时间",
+    "争议解决方式"
+  ],
+  "rows": [
+    {
+      "supplier": "A",
+      "dimension": "预付款比例",
+      "value": "20%",
+      "compliant": "是",
+      "source": "supplement.docx",
+      "evidence_keywords": [
+        "20%"
+      ]
+    },
+    {
+      "supplier": "A",
+      "dimension": "付款期限",
+      "value": "45",
+      "compliant": "是",
+      "source": "supplier_a_contract.docx",
+      "evidence_keywords": [
+        "45"
+      ]
+    },
+    {
+      "supplier": "A",
+      "dimension": "质保期",
+      "value": "18",
+      "compliant": "是",
+      "source": "supplier_a_contract.docx",
+      "evidence_keywords": [
+        "18"
+      ]
+    },
+    {
+      "supplier": "A",
+      "dimension": "交付时间",
+      "value": "2026-03-31",
+      "compliant": "是",
+      "source": "supplier_a_contract.docx",
+      "evidence_keywords": [
+        "2026年3月31日"
+      ]
+    },
+    {
+      "supplier": "A",
+      "dimension": "争议解决方式",
+      "value": "诉讼-法院",
+      "compliant": "是",
+      "source": "supplier_a_contract.docx",
+      "evidence_keywords": [
+        "人民法院"
+      ]
+    },
+    {
+      "supplier": "B",
+      "dimension": "预付款比例",
+      "value": "20%",
+      "compliant": "是",
+      "source": "supplier_b_contract.docx",
+      "evidence_keywords": [
+        "20%"
+      ]
+    },
+    {
+      "supplier": "B",
+      "dimension": "付款期限",
+      "value": "60",
+      "compliant": "是",
+      "source": "supplier_b_contract.docx",
+      "evidence_keywords": [
+        "60"
+      ]
+    },
+    {
+      "supplier": "B",
+      "dimension": "质保期",
+      "value": "6",
+      "compliant": "否",
+      "source": "supplier_b_contract.docx",
+      "evidence_keywords": [
+        "6个月"
+      ]
+    },
+    {
+      "supplier": "B",
+      "dimension": "交付时间",
+      "value": "2026-04-15",
+      "compliant": "是",
+      "source": "supplier_b_contract.docx",
+      "evidence_keywords": [
+        "2026年4月15日"
+      ]
+    },
+    {
+      "supplier": "B",
+      "dimension": "争议解决方式",
+      "value": "仲裁",
+      "compliant": "是",
+      "source": "supplier_b_contract.docx",
+      "evidence_keywords": [
+        "仲裁委员会"
+      ]
+    },
+    {
+      "supplier": "C",
+      "dimension": "预付款比例",
+      "value": "30%",
+      "compliant": "是",
+      "source": "supplier_c_contract.docx",
+      "evidence_keywords": [
+        "30%"
+      ]
+    },
+    {
+      "supplier": "C",
+      "dimension": "付款期限",
+      "value": "15",
+      "compliant": "否",
+      "source": "supplier_c_contract.docx",
+      "evidence_keywords": [
+        "15"
+      ]
+    },
+    {
+      "supplier": "C",
+      "dimension": "质保期",
+      "value": "12",
+      "compliant": "是",
+      "source": "supplier_c_contract.docx",
+      "evidence_keywords": [
+        "12个月"
+      ]
+    },
+    {
+      "supplier": "C",
+      "dimension": "交付时间",
+      "value": "未约定",
+      "compliant": "否",
+      "source": "supplier_c_contract.docx",
+      "evidence_keywords": [
+        "另行通知"
+      ]
+    },
+    {
+      "supplier": "C",
+      "dimension": "争议解决方式",
+      "value": "诉讼-法院",
+      "compliant": "是",
+      "source": "supplier_c_contract.docx",
+      "evidence_keywords": [
+        "人民法院"
+      ]
+    }
+  ],
+  "violations": [
+    {
+      "supplier": "B",
+      "dimension": "质保期",
+      "actual": "6",
+      "requirement": ">=12"
+    },
+    {
+      "supplier": "C",
+      "dimension": "付款期限",
+      "actual": "15",
+      "requirement": ">=30"
+    },
+    {
+      "supplier": "C",
+      "dimension": "交付时间",
+      "actual": "未约定",
+      "requirement": "明确日期"
+    }
+  ],
+  "rules": {
+    "prepayment_max_percent": 30,
+    "payment_min_days": 30,
+    "warranty_min_months": 12,
+    "supplement_prevails": true
+  }
+}

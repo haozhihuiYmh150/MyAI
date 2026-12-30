@@ -44,6 +44,11 @@ jobs:
           python-version: "3.12"
       - name: Build flat offline release directory
         run: python packaging/build.py --target ${{ matrix.target }} --model ${{ matrix.model }}
+      - name: Verify example data archive
+        if: runner.os == 'Linux'
+        run: python packaging/examples.py --output MyAI-Examples.zip
+      - name: Verify E2E graders and fixture hashes
+        run: python tests/test_e2e_graders.py
       - name: Verify flat release and OpenCode read/rg smoke
         if: runner.os == 'Linux'
         shell: bash
@@ -57,9 +62,16 @@ jobs:
           cp -a "dist/${{ matrix.package }}/." extracted/
           "./extracted/MyAI.sh"
           grep -q '^opentui_parsers_ready$' extracted/logs/*/launcher.log
+          grep -q '^office_python_ready$' extracted/logs/*/launcher.log
+          [ -f extracted/home/.config/opencode/AGENTS.md ]
           [ "$(find extracted/home/.local/share/opentui/tree-sitter/languages -type f -name '*.wasm' | wc -l)" -eq 23 ]
           [ "$(find extracted/home/.local/share/opentui/tree-sitter/queries -type f -name '*.scm' | wc -l)" -eq 36 ]
           [ -f extracted/home/.local/share/opentui/tree-sitter/.myai-parsers-id ]
+      - name: Verify bundled Office Python
+        shell: bash
+        env:
+          MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
+        run: python tests/office_smoke.py --package extracted --output office-smoke.json
       - name: Benchmark local CPU inference
         if: runner.os == 'Linux'
         shell: bash
@@ -81,6 +93,8 @@ jobs:
           & ".\extracted\MyAI.bat"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Select-String -Path "extracted\logs\*\launcher.log" -Pattern '^opentui_parsers_ready$' -Quiet)) { exit 1 }
+          if (-not (Select-String -Path "extracted\logs\*\launcher.log" -Pattern '^office_python_ready$' -Quiet)) { exit 1 }
+          if (-not (Test-Path "extracted\home\.config\opencode\AGENTS.md")) { exit 1 }
           if ((Get-ChildItem "extracted\home\.local\share\opentui\tree-sitter\languages" -Filter *.wasm).Count -ne 23) { exit 1 }
           if ((Get-ChildItem "extracted\home\.local\share\opentui\tree-sitter\queries" -Filter *.scm).Count -ne 36) { exit 1 }
           if (-not (Test-Path "extracted\home\.local\share\opentui\tree-sitter\.myai-parsers-id")) { exit 1 }
@@ -137,6 +151,7 @@ jobs:
             extracted/logs/**/versions.json
             extracted/logs/**/launcher.log
             extracted/logs/**/error.json
+            office-smoke.json
             web-smoke.json
             web-smoke.png
           if-no-files-found: ignore

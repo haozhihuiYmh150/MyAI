@@ -246,6 +246,17 @@ unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY ALL_PROXY all_proxy
 export NO_PROXY=127.0.0.1,localhost no_proxy=127.0.0.1,localhost
 RG_DIR="${RG%/*}"
 export PATH="$RG_DIR:$PATH"
+OFFICE_PYTHON_ROOT="$RUNTIME_ROOT/runtime/office-python/python"
+OFFICE_PYTHON_BIN="$OFFICE_PYTHON_ROOT/bin"
+if [ -x "$OFFICE_PYTHON_BIN/python3" ] && [ -d "$OFFICE_PYTHON_ROOT/lib/python3.12/site-packages/openpyxl" ] && [ -d "$OFFICE_PYTHON_ROOT/lib/python3.12/site-packages/docx" ]; then
+  OFFICE_PYTHON="$OFFICE_PYTHON_BIN/python3"
+  export PATH="$OFFICE_PYTHON_BIN:$PATH"
+  export PYTHONUTF8=1 PYTHONIOENCODING=utf-8 PYTHONNOUSERSITE=1
+  log "office_python_ready"
+else
+  OFFICE_PYTHON=""
+  log "office_python_unavailable"
+fi
 
 CORES="$(getconf _NPROCESSORS_ONLN 2>/dev/null || nproc 2>/dev/null || echo 1)"
 THREADS="${MYAI_THREADS:-$(( CORES / 2 ))}"
@@ -549,8 +560,20 @@ cat > "$OPENCODE_CONFIG_FILE" <<EOF
 EOF
 export OPENCODE_CONFIG="$OPENCODE_CONFIG_FILE"
 export OPENCODE_DISABLE_PROJECT_CONFIG=1
+if [ -f "$RUNTIME_ROOT/runtime/office-python/AGENTS.md" ]; then
+  cp "$RUNTIME_ROOT/runtime/office-python/AGENTS.md" "$OPENCODE_CONFIG_DIR/AGENTS.md"
+fi
 
 log "bench_startup_to_opencode_ms=$(( $(now_ms) - LAUNCH_START_MS ))"
+if [ "${MYAI_CHECK:-0}" = "office" ]; then
+  [ -n "$OFFICE_PYTHON" ] || fail "OFFICE_PYTHON_MISSING"
+  "$OFFICE_PYTHON" -c 'import openpyxl, docx, lxml, csv, json, sqlite3, sys; assert sys.version_info[:2] == (3, 12)' >/dev/null 2>&1 || fail "OFFICE_PYTHON_FAILED"
+  python_on_path="$(command -v python3 2>/dev/null || true)"
+  [ "$python_on_path" = "$OFFICE_PYTHON" ] || fail "OFFICE_PYTHON_PATH_FAILED"
+  log "office_python_smoke_ok"
+  log "check_ok"
+  exit 0
+fi
 if [ "${MYAI_CHECK:-0}" = "web" ]; then
   start_web_ui || fail "OPENCODE_WEB_FAILED"
   log "opencode_web_ok"

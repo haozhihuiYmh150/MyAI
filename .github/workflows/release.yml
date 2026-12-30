@@ -32,12 +32,16 @@ jobs:
           Copy-Item -Path "dist\MyAI-Windows-x64\*" -Destination extracted -Recurse -Force
           & ".\extracted\MyAI.bat"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path "extracted\logs\*\launcher.log" -Pattern '^office_python_ready$' -Quiet)) { exit 1 }
+          if (-not (Test-Path "extracted\home\.config\opencode\AGENTS.md")) { exit 1 }
+      - name: Build example data archive
+        run: python packaging/examples.py --output dist/MyAI-Examples.zip
       - name: Publish GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/MyAI-Windows-x64/* \
+          gh release create "${GITHUB_REF_NAME}" dist/MyAI-Windows-x64/* dist/MyAI-Examples.zip \
             --generate-notes --title "MyAI ${GITHUB_REF_NAME}"
       - name: Upload release diagnostics
         if: always()
@@ -73,12 +77,16 @@ jobs:
           mkdir -p extracted
           cp -a "dist/MyAI-Linux-x64/." extracted/
           "./extracted/MyAI.sh"
+          grep -q '^office_python_ready$' extracted/logs/*/launcher.log
+          [ -f extracted/home/.config/opencode/AGENTS.md ]
+      - name: Build example data archive
+        run: python packaging/examples.py --output dist/MyAI-Examples.zip
       - name: Publish GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/MyAI-Linux-x64/* \
+          gh release create "${GITHUB_REF_NAME}" dist/MyAI-Linux-x64/* dist/MyAI-Examples.zip \
             --generate-notes --title "MyAI ${GITHUB_REF_NAME}"
       - name: Upload release diagnostics
         if: always()

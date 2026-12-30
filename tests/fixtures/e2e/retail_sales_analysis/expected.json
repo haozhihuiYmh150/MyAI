@@ -1,0 +1,165 @@
+{
+  "source_sha256": "43465a06f2ccf7c8b5bd2892bc7defb52f97487934fe93b16ae4c3936424676d",
+  "period": {
+    "start": "2011-01-01",
+    "end": "2011-12-01"
+  },
+  "gross_sales": "9182021.60",
+  "refunds": "616898.70",
+  "net_sales": "8565122.90",
+  "monthly": [
+    {
+      "month": "2011-01",
+      "gross_sales": "691364.56",
+      "refunds": "131364.30",
+      "net_sales": "560000.26"
+    },
+    {
+      "month": "2011-02",
+      "gross_sales": "523631.89",
+      "refunds": "25569.24",
+      "net_sales": "498062.65"
+    },
+    {
+      "month": "2011-03",
+      "gross_sales": "717639.36",
+      "refunds": "34372.28",
+      "net_sales": "683267.08"
+    },
+    {
+      "month": "2011-04",
+      "gross_sales": "537808.62",
+      "refunds": "44601.50",
+      "net_sales": "493207.12"
+    },
+    {
+      "month": "2011-05",
+      "gross_sales": "770536.02",
+      "refunds": "47202.51",
+      "net_sales": "723333.51"
+    },
+    {
+      "month": "2011-06",
+      "gross_sales": "761739.90",
+      "refunds": "70616.78",
+      "net_sales": "691123.12"
+    },
+    {
+      "month": "2011-07",
+      "gross_sales": "719221.19",
+      "refunds": "37921.08",
+      "net_sales": "681300.11"
+    },
+    {
+      "month": "2011-08",
+      "gross_sales": "737014.26",
+      "refunds": "54333.75",
+      "net_sales": "682680.51"
+    },
+    {
+      "month": "2011-09",
+      "gross_sales": "1058590.17",
+      "refunds": "38902.55",
+      "net_sales": "1019687.62"
+    },
+    {
+      "month": "2011-10",
+      "gross_sales": "1154979.30",
+      "refunds": "84274.63",
+      "net_sales": "1070704.67"
+    },
+    {
+      "month": "2011-11",
+      "gross_sales": "1509496.33",
+      "refunds": "47740.08",
+      "net_sales": "1461756.25"
+    }
+  ],
+  "top_products": [
+    {
+      "stock_code": "22423",
+      "description": "REGENCY CAKESTAND 3 TIER",
+      "sales": "140607.91"
+    },
+    {
+      "stock_code": "47566",
+      "description": "PARTY BUNTING",
+      "sales": "97378.11"
+    },
+    {
+      "stock_code": "85123A",
+      "description": "WHITE HANGING HEART T-LIGHT HOLDER",
+      "sales": "91857.03"
+    },
+    {
+      "stock_code": "85099B",
+      "description": "JUMBO BAG RED RETROSPOT",
+      "sales": "88094.00"
+    },
+    {
+      "stock_code": "23166",
+      "description": "MEDIUM CERAMIC TOP STORAGE JAR",
+      "sales": "81448.21"
+    },
+    {
+      "stock_code": "23084",
+      "description": "RABBIT NIGHT LIGHT",
+      "sales": "57321.97"
+    },
+    {
+      "stock_code": "84879",
+      "description": "ASSORTED COLOUR BIRD ORNAMENT",
+      "sales": "52946.32"
+    },
+    {
+      "stock_code": "22502",
+      "description": "PICNIC BASKET WICKER SMALL",
+      "sales": "50293.86"
+    },
+    {
+      "stock_code": "22086",
+      "description": "PAPER CHAIN KIT 50'S CHRISTMAS",
+      "sales": "48855.78"
+    },
+    {
+      "stock_code": "79321",
+      "description": "CHILLI LIGHTS",
+      "sales": "43971.58"
+    }
+  ],
+  "top_countries": [
+    {
+      "country": "EIRE",
+      "sales": "266079.81"
+    },
+    {
+      "country": "Netherlands",
+      "sales": "264933.84"
+    },
+    {
+      "country": "Germany",
+      "sales": "205641.83"
+    },
+    {
+      "country": "France",
+      "sales": "192821.88"
+    },
+    {
+      "country": "Australia",
+      "sales": "137488.46"
+    }
+  ],
+  "valid_customers": 4174,
+  "repeat_customers": 2625,
+  "repeat_rate_percent": "62.89",
+  "data_quality": {
+    "rows_in_period": 473903,
+    "valid_sale_rows": 464467,
+    "cancellation_rows": 8200,
+    "missing_customer_rows": 111585,
+    "missing_description_rows": 1314,
+    "zero_amount_rows": 2192,
+    "nonpositive_unitprice_rows": 2190,
+    "noncancelled_nonpositive_quantity_rows": 1236
+  }
+}

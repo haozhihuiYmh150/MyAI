@@ -1,0 +1,382 @@
+{
+  "seed": 20260601,
+  "customers": 500,
+  "unique_invoices": 10000,
+  "ledger_rows": 10004,
+  "bank_rows": 10010,
+  "counts": {
+    "AMOUNT_MISMATCH": 12,
+    "BANK_ONLY": 23,
+    "DUPLICATE_BANK": 4,
+    "DUPLICATE_LEDGER": 4,
+    "LEDGER_ONLY": 17
+  },
+  "normal_scenarios": {
+    "split_payments": 6,
+    "merged_payment_groups": 5,
+    "alias_matches": 15,
+    "cross_month_matches": 9
+  },
+  "exceptions": [
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009922",
+      "invoice_id": "INV-202606-001068",
+      "amount": "64.76"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009923",
+      "invoice_id": "INV-202606-005355",
+      "amount": "45.40"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009924",
+      "invoice_id": "INV-202606-005805",
+      "amount": "-143.26"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009925",
+      "invoice_id": "INV-202606-007092",
+      "amount": "268.86"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009926",
+      "invoice_id": "INV-202606-004401",
+      "amount": "410.43"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009927",
+      "invoice_id": "INV-202606-005287",
+      "amount": "226.33"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009928",
+      "invoice_id": "INV-202606-001680",
+      "amount": "238.80"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009929",
+      "invoice_id": "INV-202606-008497",
+      "amount": "-161.72"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009930",
+      "invoice_id": "INV-202606-002434",
+      "amount": "-486.11"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009931",
+      "invoice_id": "INV-202606-006402",
+      "amount": "-469.77"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009932",
+      "invoice_id": "INV-202606-005162",
+      "amount": "-27.50"
+    },
+    {
+      "exception_type": "AMOUNT_MISMATCH",
+      "bank_id": "BK202606009933",
+      "invoice_id": "INV-202606-006408",
+      "amount": "259.43"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009984",
+      "invoice_id": "INV-202606-900001",
+      "amount": "4507.90"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009985",
+      "invoice_id": "INV-202606-900002",
+      "amount": "5291.81"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009986",
+      "invoice_id": "INV-202606-900003",
+      "amount": "13775.86"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009987",
+      "invoice_id": "INV-202606-900004",
+      "amount": "22160.61"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009988",
+      "invoice_id": "INV-202606-900005",
+      "amount": "25487.44"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009989",
+      "invoice_id": "INV-202606-900006",
+      "amount": "19594.24"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009990",
+      "invoice_id": "INV-202606-900007",
+      "amount": "9782.50"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009991",
+      "invoice_id": "INV-202606-900008",
+      "amount": "17461.13"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009992",
+      "invoice_id": "INV-202606-900009",
+      "amount": "22540.54"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009993",
+      "invoice_id": "INV-202606-900010",
+      "amount": "18744.67"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009994",
+      "invoice_id": "INV-202606-900011",
+      "amount": "15347.64"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009995",
+      "invoice_id": "INV-202606-900012",
+      "amount": "11393.95"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009996",
+      "invoice_id": "INV-202606-900013",
+      "amount": "15948.08"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009997",
+      "invoice_id": "INV-202606-900014",
+      "amount": "1957.28"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009998",
+      "invoice_id": "INV-202606-900015",
+      "amount": "19513.40"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606009999",
+      "invoice_id": "INV-202606-900016",
+      "amount": "29973.00"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606010000",
+      "invoice_id": "INV-202606-900017",
+      "amount": "14946.39"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606010001",
+      "invoice_id": "INV-202606-900018",
+      "amount": "29722.83"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606010002",
+      "invoice_id": "INV-202606-900019",
+      "amount": "16710.35"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606010003",
+      "invoice_id": "INV-202606-900020",
+      "amount": "29361.54"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606010004",
+      "invoice_id": "INV-202606-900021",
+      "amount": "15744.03"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606010005",
+      "invoice_id": "INV-202606-900022",
+      "amount": "11104.55"
+    },
+    {
+      "exception_type": "BANK_ONLY",
+      "bank_id": "BK202606010006",
+      "invoice_id": "INV-202606-900023",
+      "amount": "5405.65"
+    },
+    {
+      "exception_type": "DUPLICATE_BANK",
+      "bank_id": "BK202606009938",
+      "invoice_id": "INV-202606-007449",
+      "amount": "6775.90"
+    },
+    {
+      "exception_type": "DUPLICATE_BANK",
+      "bank_id": "BK202606009939",
+      "invoice_id": "INV-202606-007001",
+      "amount": "23750.26"
+    },
+    {
+      "exception_type": "DUPLICATE_BANK",
+      "bank_id": "BK202606009940",
+      "invoice_id": "INV-202606-004188",
+      "amount": "28836.83"
+    },
+    {
+      "exception_type": "DUPLICATE_BANK",
+      "bank_id": "BK202606009941",
+      "invoice_id": "INV-202606-008191",
+      "amount": "27904.11"
+    },
+    {
+      "exception_type": "DUPLICATE_LEDGER",
+      "bank_id": "",
+      "invoice_id": "INV-202606-000842",
+      "amount": "35532.45"
+    },
+    {
+      "exception_type": "DUPLICATE_LEDGER",
+      "bank_id": "",
+      "invoice_id": "INV-202606-003791",
+      "amount": "37406.61"
+    },
+    {
+      "exception_type": "DUPLICATE_LEDGER",
+      "bank_id": "",
+      "invoice_id": "INV-202606-005293",
+      "amount": "35880.65"
+    },
+    {
+      "exception_type": "DUPLICATE_LEDGER",
+      "bank_id": "",
+      "invoice_id": "INV-202606-005489",
+      "amount": "2739.95"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-000239",
+      "amount": "42446.29"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-000347",
+      "amount": "13635.76"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-000472",
+      "amount": "26982.56"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-000923",
+      "amount": "31805.15"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-002171",
+      "amount": "43195.42"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-002510",
+      "amount": "4329.84"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-003098",
+      "amount": "18060.74"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-003231",
+      "amount": "23996.89"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-003810",
+      "amount": "45685.82"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-004027",
+      "amount": "14036.27"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-004217",
+      "amount": "14772.19"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-004749",
+      "amount": "5988.53"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-005763",
+      "amount": "2088.35"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-006755",
+      "amount": "37377.00"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-007825",
+      "amount": "23478.49"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-008157",
+      "amount": "16606.71"
+    },
+    {
+      "exception_type": "LEDGER_ONLY",
+      "bank_id": "",
+      "invoice_id": "INV-202606-009269",
+      "amount": "32425.22"
+    }
+  ]
+}
