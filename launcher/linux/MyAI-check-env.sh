@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -u
 
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 MIN_RAM_GB="${MYAI_PREFLIGHT_MIN_RAM_GB:-7}"
 MIN_DISK_GB="${MYAI_PREFLIGHT_MIN_DISK_GB:-10}"
 MIN_VRAM_GB="${MYAI_PREFLIGHT_MIN_VRAM_GB:-8}"
@@ -133,7 +135,7 @@ show_window() {
     return 1
   fi
   local tmp title
-  tmp="$(mktemp "${TMPDIR:-/tmp}/myai-check-env.XXXXXX")" || return 1
+  tmp="$(mktemp "$ROOT/.myai-check-env.XXXXXX" 2>/dev/null)" || return 1
   printf '%s\n' "$REPORT" > "$tmp"
   if [ "$PASS" -eq 1 ]; then
     title="MyAI 环境预检 - 通过"
@@ -152,6 +154,11 @@ show_window() {
   fi
   if command -v yad >/dev/null 2>&1; then
     yad --text-info --title="$title" --filename="$tmp" --width=820 --height=620 2>/dev/null || true
+    rm -f "$tmp"
+    return 0
+  fi
+  if command -v gxmessage >/dev/null 2>&1; then
+    gxmessage -center -title "$title" -file "$tmp" -buttons OK:0 2>/dev/null || true
     rm -f "$tmp"
     return 0
   fi

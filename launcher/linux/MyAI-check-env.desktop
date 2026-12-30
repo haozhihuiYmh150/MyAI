@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MyAI Environment Check
+Comment=Check whether this computer can run MyAI
+Icon=utilities-system-monitor
+Terminal=false
+Categories=Development;
+Exec=bash -c "bash \\"\\$(dirname -- \\"\\$1\\")/MyAI-check-env.sh\\"" MyAI-check-env %k

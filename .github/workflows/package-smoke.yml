@@ -91,6 +91,21 @@ jobs:
           MYAI_THREADS: "2"
           MYAI_RUNTIME_DIR: ${{ runner.temp }}\myai-runtime
         run: python tests/benchmark.py --package extracted --output benchmark.json
+      - name: Install Playwright Chromium
+        shell: bash
+        run: |
+          python -m pip install playwright
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            python -m playwright install --with-deps chromium
+          else
+            python -m playwright install chromium
+          fi
+      - name: Verify OpenCode Web API and UI
+        shell: bash
+        env:
+          MYAI_THREADS: "2"
+          MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
+        run: python tests/web_smoke.py --package extracted --backend cpu --mode both --output web-smoke.json
       - name: Upload benchmark result
         uses: actions/upload-artifact@v4
         with:
@@ -108,6 +123,8 @@ jobs:
             extracted/logs/**/versions.json
             extracted/logs/**/launcher.log
             extracted/logs/**/error.json
+            web-smoke.json
+            web-smoke.png
           if-no-files-found: ignore
 
   publish-benchmark:

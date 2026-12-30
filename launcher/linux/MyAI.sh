@@ -2,6 +2,9 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TMP_DIR="${MYAI_TMP_DIR:-$ROOT/.myai/tmp}"
+mkdir -p "$TMP_DIR"
+export TMPDIR="$TMP_DIR" TEMP="$TMP_DIR" TMP="$TMP_DIR"
 SESSION_ID="$(date -u +%Y-%m-%dT%H-%M-%SZ)-$(od -An -N4 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n')"
 LOG_ROOT="${MYAI_LOG_ROOT:-$ROOT/logs}"
 SESSION="$LOG_ROOT/$SESSION_ID"
@@ -46,10 +49,8 @@ else
   : "${MYAI_RUNTIME_ID:?missing runtime id}"
   if [ -n "${MYAI_RUNTIME_DIR:-}" ]; then
     RUNTIME_BASE="$MYAI_RUNTIME_DIR"
-  elif [ "$(uname -s)" = "Darwin" ]; then
-    RUNTIME_BASE="${HOME:-/tmp}/Library/Application Support/MyAI/runtime"
   else
-    RUNTIME_BASE="${XDG_DATA_HOME:-${HOME:-/tmp}/.local/share}/MyAI/runtime"
+    RUNTIME_BASE="$ROOT/.myai/runtime"
   fi
   RUNTIME_CACHE="$RUNTIME_BASE/$MYAI_RUNTIME_ID"
   if [ ! -f "$RUNTIME_CACHE/.ready" ]; then
@@ -212,6 +213,8 @@ EOF
 
 PORT="${MYAI_PORT:-$(( 18000 + (RANDOM % 1000) ))}"
 LLAMA_PID=""
+WEB_PID=""
+WEB_URL=""
 LLAMA_LOG="$RUNTIME_ROOT/llama-server.log"
 
 http_get() {
@@ -277,7 +280,73 @@ start_llama() {
   return 0
 }
 
+stop_web_ui() {
+  if [ -n "${WEB_PID:-}" ]; then
+    if kill -0 "$WEB_PID" 2>/dev/null; then
+      kill "$WEB_PID" 2>/dev/null || true
+    fi
+    wait "$WEB_PID" 2>/dev/null || true
+    WEB_PID=""
+  fi
+}
+
+start_web_ui() {
+  local port="${MYAI_WEB_PORT:-$(( 19000 + (RANDOM % 1000) ))}"
+  local timeout="${MYAI_WEB_START_TIMEOUT:-30}"
+  local web_log="$SESSION/opencode-web.log"
+  local started
+  started="$(now_ms)"
+  cd "$WORKSPACE"
+  export PWD="$WORKSPACE"
+  "$OPENCODE" web --pure --hostname 127.0.0.1 --port "$port" >"$web_log" 2>&1 &
+  WEB_PID=$!
+  local ready=0 deadline=$((SECONDS + timeout))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if ! kill -0 "$WEB_PID" 2>/dev/null; then break; fi
+    if body="$(http_get "http://127.0.0.1:$port/")" && printf '%s' "$body" | grep -qiE '<html|<!doctype html'; then
+      ready=1
+      break
+    fi
+    sleep 0.5 2>/dev/null || sleep 1
+  done
+  if [ "$ready" -ne 1 ]; then
+    log "web_ui_failed"
+    stop_web_ui
+    return 1
+  fi
+  WEB_URL="http://127.0.0.1:$port/"
+  log "web_ui_ready"
+  log "bench_web_ready_ms=$(( $(now_ms) - started ))"
+  printf 'MyAI Web UI: %s\n' "$WEB_URL"
+  return 0
+}
+
+run_web_ui() {
+  start_web_ui || return 1
+  log "ui_mode=web"
+  local rc=0
+  wait "$WEB_PID" 2>/dev/null || rc=$?
+  WEB_PID=""
+  log "web_ui_exit=$rc"
+  return 0
+}
+
+run_cli_ui() {
+  log "ui_mode=cli"
+  log "opencode_start"
+  local rc=0
+  set +e
+  "$OPENCODE"
+  rc=$?
+  set -e
+  log "opencode_exit=$rc"
+  return "$rc"
+}
+
 cleanup() {
+  if [ -n "${WEB_PID:-}" ]; then
+    stop_web_ui
+  fi
   if [ -n "${LLAMA_PID:-}" ]; then
     if kill -0 "$LLAMA_PID" 2>/dev/null; then
       kill "$LLAMA_PID" 2>/dev/null || true
@@ -290,7 +359,8 @@ cleanup() {
     rm -f "$WORKSPACE/myai-read-check.txt" "$WORKSPACE/myai-rg-check.txt"
   fi
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 SERVER_START_MS="$(now_ms)"
 log "server_start"
@@ -369,6 +439,12 @@ cat > "$WORKSPACE/opencode.json" <<EOF
 EOF
 
 log "bench_startup_to_opencode_ms=$(( $(now_ms) - LAUNCH_START_MS ))"
+if [ "${MYAI_CHECK:-0}" = "web" ]; then
+  start_web_ui || fail "OPENCODE_WEB_FAILED"
+  log "opencode_web_ok"
+  log "check_ok"
+  exit 0
+fi
 if [ "${MYAI_CHECK:-0}" = "1" ]; then
   "$RG" --version >/dev/null 2>&1 || fail "RIPGREP_FAILED"
   log "ripgrep_ready"
@@ -410,12 +486,34 @@ if [ "${MYAI_CHECK:-0}" = "agent" ]; then
   exit 0
 fi
 
-log "opencode_start"
 cd "$WORKSPACE"
 export PWD="$WORKSPACE"
-set +e
-"$OPENCODE"
-rc=$?
-set -e
-log "opencode_exit=$rc"
-exit "$rc"
+UI_MODE="${MYAI_UI:-auto}"
+case "$UI_MODE" in
+  cli)
+    run_cli_ui
+    exit $?
+    ;;
+  web)
+    if ! run_web_ui; then fail "OPENCODE_WEB_FAILED"; fi
+    exit 0
+    ;;
+  *)
+    WEB_ATTEMPT=1
+    if [ "$(uname -s)" = "Linux" ]; then
+      if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+        WEB_ATTEMPT=0
+        log "web_ui_skipped_no_display"
+      elif ! command -v xdg-open >/dev/null 2>&1; then
+        WEB_ATTEMPT=0
+        log "web_ui_skipped_no_opener"
+      fi
+    fi
+    if [ "$WEB_ATTEMPT" -eq 1 ] && run_web_ui; then
+      exit 0
+    fi
+    log "web_ui_fallback_cli"
+    run_cli_ui
+    exit $?
+    ;;
+esac

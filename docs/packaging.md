@@ -30,6 +30,7 @@ MyAI/
     macos/MyAI.command
     linux/MyAI.sh
     linux/MyAI-check-env.sh
+    linux/MyAI-check-env.desktop
   packaging/
     manifest.json
     opentui-parsers.json

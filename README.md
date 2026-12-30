@@ -2,7 +2,7 @@
 
 ## 让自己的电脑运行 AI 编程助手。
 
-把发布文件下载到同一个文件夹，双击启动器。MyAI 可以在本机阅读代码、搜索整个项目、分析调用链，并在你确认后修改文件。
+把发布文件下载到同一个文件夹，双击启动器。默认在浏览器打开 OpenCode Web 界面；浏览器不可用时会回退终端界面。MyAI 可以在本机阅读代码、搜索整个项目、分析调用链，并在你确认后修改文件。
 
 模型和推理服务都已配好，不用注册账号或申请 API Key。
 
@@ -34,7 +34,7 @@
 **不确定电脑能不能跑？先做预检，不用下载模型。**
 
 - **Windows**：将 [MyAI-check-env.bat](launcher/windows/MyAI-check-env.bat) 和 [MyAI-check-env.ps1](launcher/windows/MyAI-check-env.ps1) 下载到同一目录，双击 `.bat`。
-- **Linux**：下载 [MyAI-check-env.sh](launcher/linux/MyAI-check-env.sh)，运行 `bash ./MyAI-check-env.sh`。
+- **Linux**：将 [MyAI-check-env.desktop](launcher/linux/MyAI-check-env.desktop) 和 [MyAI-check-env.sh](launcher/linux/MyAI-check-env.sh) 下载到同一目录；右键 `.desktop` 选择「允许启动」后双击，或运行 `bash ./MyAI-check-env.sh`。
 
 点击文件链接后选择 **Download raw file**。结果会显示内存、磁盘和显存的总量与当前余量，并估计会用 CPU 还是 NVIDIA GPU。可直接截图；Linux 没有可用的弹窗工具时，请看终端输出。
 
@@ -61,9 +61,9 @@
 
 1. 打开 [Releases](https://github.com/haozhihuiYmh150/MyAI/releases)，选择与你的系统对应的 `windows-x64` 或 `linux-x64` 版本，展开 **Assets**。
 2. 跳过 `Source code` 源码包和可选的 `MyAI-check-env` 预检脚本。**其余文件全部下载到同一个可写目录，保留原文件名，无需手动解压。**
-3. Windows 双击 `MyAI.bat`。Linux 确认来源可信后，右键 `MyAI.desktop` 选择「允许启动」再双击，或在目录中运行 `bash ./MyAI.sh`。
+3. Windows 双击 `MyAI.bat`。Linux 确认来源可信后，右键 `MyAI.desktop` 选择「允许启动」再双击，或在目录中运行 `bash ./MyAI.sh`。默认打开浏览器 Web 界面；无法启动 Web 时自动回退终端 TUI。
 
-首次启动会自动解压运行环境，需要额外磁盘空间。进入 OpenCode 终端界面后即可提问。换电脑时，可用 U 盘或共享目录复制同平台的发布文件。[包内容与迁移说明](docs/usage.md#包里有什么)
+首次启动会自动解压运行环境，需要额外磁盘空间。启动后默认打开 Local Web GUI，直接在浏览器里提问；无法启动 Web 时进入终端 TUI。换电脑时，可用 U 盘或共享目录复制同平台的发布文件。[包内容与迁移说明](docs/usage.md#包里有什么)
 
 ---
 

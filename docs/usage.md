@@ -14,7 +14,17 @@
 
 例如，装有 8 GB 内存的电脑在系统和其他应用占用一部分后，可用量可能不足 7 GiB。关闭不需要的应用再测一次，能看到余量变化。预检不能代替实际加载模型和运行任务。
 
-Windows 使用弹窗显示结果。Linux 桌面可使用 `zenity`、`kdialog`、`yad` 或 `xmessage`；没有图形环境或这些工具时，在终端查看即可。
+Windows 使用弹窗显示结果。Linux 下载 `MyAI-check-env.desktop` 与 `MyAI-check-env.sh` 到同一目录，右键 `.desktop` 选择「允许启动」后双击；桌面环境可使用 `zenity`、`kdialog`、`yad`、`xmessage` 或 `gxmessage` 显示结果。没有图形环境或这些工具时，运行 `bash ./MyAI-check-env.sh` 在终端查看。
+
+## Web GUI、回退与退出
+
+默认启动模式是 `MYAI_UI=auto`：Launcher 会在 `127.0.0.1` 上启动 `opencode web`，打开浏览器里的 OpenCode Web 界面；如果当前环境没有可用桌面/浏览器，或 Web 服务启动失败，会自动回退到终端 TUI。可用环境变量强制模式：
+
+- `MYAI_UI=cli`：直接进入终端 TUI。
+- `MYAI_UI=web`：只启动 Web，启动失败直接报错，方便诊断或测试。
+- `MYAI_UI=auto` 或不设置：先尝试 Web，失败回退 CLI。
+
+Web 服务只监听本机 `127.0.0.1`。**关闭浏览器标签页不会停止后台服务**；需要退出时关闭启动它的终端窗口，或按 `Ctrl+C`。正常退出会由 Launcher 清理 `opencode web` 和 `llama-server`；强制杀进程可能留下后台进程。`MYAI_CHECK=web` 可用于只检查 Web 服务是否能启动后退出。
 
 ## 包里有什么
 
@@ -26,11 +36,11 @@ Windows 使用弹窗显示结果。Linux 桌面可使用 `zenity`、`kdialog`、
 
 无需另装 Python、Node.js 或 CUDA Toolkit。DFlash 变体另带约 0.7 GB 的草稿模型，速度取决于硬件、上下文和任务，详见[模型说明](models.md)。
 
-首次启动会校验并解压运行时。随后命中同一版本的缓存时会跳过解压。模型分片不会解压或合并，运行时直接从发布目录加载，不能只保留第一个分片。
+首次启动会校验并解压运行时到发布目录内的 `.myai/runtime/`。随后命中同一版本的缓存时会跳过解压。日志写入 `logs/`，工作区和 OpenCode 主目录分别写入 `workspace/`、`home/`。Launcher 还会把 OpenCode 的 HOME、XDG config/data/cache/state（以及 Windows 的 APPDATA/LOCALAPPDATA）重定向到 `home/`，并把 `TMPDIR`/`TEMP`/`TMP` 指向 `.myai/tmp/`，因此 OpenCode 的配置、会话数据和日志（包括该版本使用的 `opencode.db`，如有）都落在发布目录内。模型分片不会解压或合并，运行时直接从发布目录加载，不能只保留第一个分片。
 
 Windows 的 `MyAI.bat` 需要同目录的 `MyAI.ps1`。Linux 桌面若没有「允许启动」选项，或旧包没有 `MyAI.desktop`，可在发布目录运行 `bash ./MyAI.sh`，无需 `chmod`。
 
-迁移到同平台的另一台电脑时，复制原始发布文件即可，新电脑会自行准备缓存。不要把用过的 `home/`、`workspace/` 或 `logs/` 一并分发给别人，以免带出会话、项目文件或诊断信息。
+迁移到同平台的另一台电脑时，复制原始发布文件即可，新电脑会自行准备缓存。不要把用过的 `home/`、`workspace/`、`logs/` 或 `.myai/` 一并分发给别人，以免带出会话、项目文件、诊断信息或旧缓存。
 
 ## 运行机制与验证范围
 

@@ -1,5 +1,9 @@
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$TmpDir = if ($env:MYAI_TMP_DIR) { $env:MYAI_TMP_DIR } else { Join-Path $Root ".myai\tmp" }
+New-Item -ItemType Directory -Force -Path $TmpDir | Out-Null
+$env:TEMP = $TmpDir
+$env:TMP = $TmpDir
 $SessionId = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH-mm-ssZ") + "-" + ([guid]::NewGuid().ToString("N").Substring(0, 8))
 $LogRoot = if ($env:MYAI_LOG_ROOT) { $env:MYAI_LOG_ROOT } else { Join-Path $Root "logs" }
 $Session = Join-Path $LogRoot $SessionId
@@ -83,6 +87,45 @@ function Start-Llama([string]$backend, [System.IO.FileInfo]$llama, [string]$ngl,
     return $true
 }
 
+function Stop-WebProcess {
+    if ($script:WebProcess -and -not $script:WebProcess.HasExited) {
+        Stop-Process -Id $script:WebProcess.Id -Force -ErrorAction SilentlyContinue
+        try { $script:WebProcess.WaitForExit() } catch {}
+    }
+    $script:WebProcess = $null
+}
+
+function Start-WebUi([int]$port) {
+    $webOut = Join-Path $Session "opencode-web.out.log"
+    $webErr = Join-Path $Session "opencode-web.err.log"
+    $webArgs = @("web", "--pure", "--hostname", "127.0.0.1", "--port", "$port")
+    $script:WebProcess = Start-Process -FilePath $Opencode.FullName -ArgumentList $webArgs -WorkingDirectory $Workspace -PassThru -WindowStyle Hidden -RedirectStandardOutput $webOut -RedirectStandardError $webErr
+    $started = Get-Ms
+    $timeout = if ($env:MYAI_WEB_START_TIMEOUT) { [int]$env:MYAI_WEB_START_TIMEOUT } else { 30 }
+    $deadline = (Get-Date).AddSeconds($timeout)
+    $ready = $false
+    while ((Get-Date) -lt $deadline) {
+        if (-not $script:WebProcess -or $script:WebProcess.HasExited) { break }
+        try {
+            $resp = Invoke-WebRequest -UseBasicParsing -Uri "http://127.0.0.1:$port/" -TimeoutSec 2
+            if ($resp.StatusCode -eq 200 -and $resp.Content -match '<html|<!doctype html') {
+                $ready = $true
+                break
+            }
+        } catch {}
+        Start-Sleep -Milliseconds 500
+    }
+    if (-not $ready) {
+        Log "web_ui_failed"
+        Stop-WebProcess
+        return $false
+    }
+    Log "web_ui_ready"
+    Log "bench_web_ready_ms=$((Get-Ms) - $started)"
+    Write-Host "MyAI Web UI: http://127.0.0.1:$port/"
+    return $true
+}
+
 $EnvMinDram = $env:MYAI_MIN_DRAM_GB
 $EnvCpuMinDram = $env:MYAI_CPU_MIN_DRAM_GB
 $EnvMinVram = $env:MYAI_MIN_VRAM_GB
@@ -125,7 +168,7 @@ if ($SpecDraftModel) {
 if ((Test-Path (Join-Path $Root "runtime\llama")) -and (Test-Path (Join-Path $Root "runtime\opencode")) -and (Test-Path (Join-Path $Root "runtime\rg"))) {
     $RuntimeRoot = $Root
 } else {
-    $RuntimeBase = if ($env:MYAI_RUNTIME_DIR) { $env:MYAI_RUNTIME_DIR } elseif ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "MyAI\runtime" } else { Join-Path ([Environment]::GetFolderPath("LocalApplicationData")) "MyAI\runtime" }
+    $RuntimeBase = if ($env:MYAI_RUNTIME_DIR) { $env:MYAI_RUNTIME_DIR } else { Join-Path $Root ".myai\runtime" }
     $RuntimeId = $EnvMap["MYAI_RUNTIME_ID"]
     if (-not $RuntimeId) { Fail "RUNTIME_ENV_MISSING" }
     $RuntimeCache = Join-Path $RuntimeBase $RuntimeId
@@ -259,6 +302,7 @@ $Utf8 = New-Object System.Text.UTF8Encoding($false)
 
 $Port = if ($env:MYAI_PORT) { [int]$env:MYAI_PORT } else { Get-Random -Minimum 18000 -Maximum 18999 }
 $Process = $null
+$WebProcess = $null
 $ExitCode = 0
 $ActualBackend = if ($GpuMode) { $GpuMode } else { "cpu" }
 $ActualGpuLayers = if ($GpuMode) { -1 } else { 0 }
@@ -291,7 +335,7 @@ try {
 
     $Workspace = if ($env:MYAI_WORKSPACE) { $env:MYAI_WORKSPACE } else { Join-Path $Root "workspace" }
     $HomeDir = if ($env:MYAI_HOME) { $env:MYAI_HOME } else { Join-Path $Root "home" }
-    foreach ($dir in @($Workspace, $HomeDir, (Join-Path $HomeDir "AppData\Roaming"), (Join-Path $HomeDir "AppData\Local"), (Join-Path $HomeDir ".config"), (Join-Path $HomeDir ".local\share"), (Join-Path $HomeDir ".cache"))) {
+    foreach ($dir in @($Workspace, $HomeDir, (Join-Path $HomeDir "AppData\Roaming"), (Join-Path $HomeDir "AppData\Local"), (Join-Path $HomeDir ".config"), (Join-Path $HomeDir ".local\share"), (Join-Path $HomeDir ".local\state"), (Join-Path $HomeDir ".cache"))) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
     }
     $env:USERPROFILE = $HomeDir
@@ -301,6 +345,7 @@ try {
     $env:XDG_CONFIG_HOME = Join-Path $HomeDir ".config"
     $env:XDG_DATA_HOME = Join-Path $HomeDir ".local\share"
     $env:XDG_CACHE_HOME = Join-Path $HomeDir ".cache"
+    $env:XDG_STATE_HOME = Join-Path $HomeDir ".local\state"
 
     $TsSource = Join-Path $RuntimeRoot "runtime\opentui\tree-sitter"
     $TsCache = Join-Path $env:XDG_DATA_HOME "opentui\tree-sitter"
@@ -350,6 +395,11 @@ try {
         if ($LASTEXITCODE -ne 0) { Fail "RIPGREP_FAILED" }
         Log "ripgrep_ready"
         Log "check_ok"
+    } elseif ($env:MYAI_CHECK -eq "web") {
+        $webPort = if ($env:MYAI_WEB_PORT) { [int]$env:MYAI_WEB_PORT } else { Get-Random -Minimum 19000 -Maximum 19999 }
+        if (-not (Start-WebUi $webPort)) { Fail "OPENCODE_WEB_FAILED" }
+        Log "opencode_web_ok"
+        Log "check_ok"
     } elseif ($env:MYAI_CHECK -eq "agent") {
         & $Rg.FullName --version | Out-Null
         if ($LASTEXITCODE -ne 0) { Fail "RIPGREP_FAILED" }
@@ -376,15 +426,45 @@ try {
             Pop-Location
         }
     } else {
-        Log "opencode_start"
-        Push-Location $Workspace
-        try {
-            & $Opencode.FullName
-            $ExitCode = $LASTEXITCODE
-        } finally {
-            Pop-Location
+        $UiMode = if ($env:MYAI_UI) { $env:MYAI_UI.ToLowerInvariant() } else { "auto" }
+        $UsedWeb = $false
+        if ($UiMode -ne "cli") {
+            $webPort = if ($env:MYAI_WEB_PORT) { [int]$env:MYAI_WEB_PORT } else { Get-Random -Minimum 19000 -Maximum 19999 }
+            if ($UiMode -eq "web") {
+                if (-not (Start-WebUi $webPort)) { Fail "OPENCODE_WEB_FAILED" }
+                Log "ui_mode=web"
+                $WebProcess.WaitForExit()
+                $ExitCode = $WebProcess.ExitCode
+                Log "web_ui_exit=$ExitCode"
+                $WebProcess = $null
+                $UsedWeb = $true
+            } elseif ([Environment]::UserInteractive) {
+                if (Start-WebUi $webPort) {
+                    Log "ui_mode=web"
+                    $WebProcess.WaitForExit()
+                    $ExitCode = $WebProcess.ExitCode
+                    Log "web_ui_exit=$ExitCode"
+                    $WebProcess = $null
+                    $UsedWeb = $true
+                } else {
+                    Log "web_ui_fallback_cli"
+                }
+            } else {
+                Log "web_ui_skipped_no_gui"
+            }
         }
-        Log "opencode_exit=$ExitCode"
+        if (-not $UsedWeb) {
+            Log "ui_mode=cli"
+            Log "opencode_start"
+            Push-Location $Workspace
+            try {
+                & $Opencode.FullName
+                $ExitCode = $LASTEXITCODE
+            } finally {
+                Pop-Location
+            }
+            Log "opencode_exit=$ExitCode"
+        }
     }
 } catch {
     Log "error=LAUNCH_FAILED"
@@ -394,6 +474,7 @@ try {
     if ($Workspace) {
         Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $Workspace "myai-read-check.txt"), (Join-Path $Workspace "myai-rg-check.txt")
     }
+    if ($WebProcess) { Stop-WebProcess }
     if ($Process -and -not $Process.HasExited) {
         Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue
         $Process.WaitForExit()
