@@ -55,16 +55,17 @@ function Set-LlamaLibPath([System.IO.FileInfo]$llama) {
     $env:PATH = (($dirs | Select-Object -Unique) -join ";") + ";" + $env:PATH
 }
 
-function Start-Llama([string]$backend, [System.IO.FileInfo]$llama, [string]$ngl, [string]$fit, [int]$timeoutSeconds) {
+function Start-Llama([string]$backend, [System.IO.FileInfo]$llama, [string]$ngl, [string]$fit, [int]$timeoutSeconds, [int]$context) {
     Set-LlamaLibPath $llama
     $llamaLog = Join-Path $RuntimeRoot "llama-server.log"
     $llamaErr = Join-Path $RuntimeRoot "llama-server.err.log"
     # Start-Process joins ArgumentList with spaces, so preserve quotes around paths.
-    $cmdArgs = @("-m", "`"$ModelPath`"", "--alias", $Alias, "-c", "0", "-np", "1", "-ngl", $ngl, "--fit", $fit, "-t", "$Threads")
+    $cmdArgs = @("-m", "`"$ModelPath`"", "--alias", $Alias, "-np", "1", "-ngl", $ngl, "--fit", $fit, "-t", "$Threads")
+    if ($context -gt 0) { $cmdArgs += @("-c", "$context") }
     if ($KvType -and $KvType -ne "f16") { $cmdArgs += @("-ctk", $KvType, "-ctv", $KvType) }
     if ($SpecType) { $cmdArgs += @("--spec-type", $SpecType, "--spec-draft-n-max", "$SpecDraftN") }
     if ($DraftPath) { $cmdArgs += @("--spec-draft-model", "`"$DraftPath`"") }
-    $cmdArgs += @("--host", "127.0.0.1", "--port", "$Port")
+    $cmdArgs += @("--log-jsonl", "--log-timestamps", "--metrics", "--host", "127.0.0.1", "--port", "$Port")
     $script:Process = Start-Process -FilePath $llama.FullName -ArgumentList $cmdArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $llamaLog -RedirectStandardError $llamaErr
     $ready = $false
     $deadline = (Get-Date).AddSeconds($timeoutSeconds)
@@ -396,6 +397,40 @@ if ($LlamaGpu) {
     }
 }
 
+$ModelContextMax = if ($EnvMap["MYAI_MODEL_CONTEXT"]) { [int]$EnvMap["MYAI_MODEL_CONTEXT"] } else { 0 }
+$EnvContext = if ($env:MYAI_CONTEXT) { $env:MYAI_CONTEXT } elseif ($EnvMap["MYAI_CONTEXT"]) { $EnvMap["MYAI_CONTEXT"] } else { $null }
+function Select-MyaiContext {
+    if (-not $EnvContext -or "$EnvContext" -eq "0") { return 0 }
+    $contextScript = Join-Path $Root "myai_context.py"
+    $python = $OfficePython
+    if (-not $python) {
+        $py = Get-Command python.exe -ErrorAction SilentlyContinue
+        if ($py) { $python = $py.Source }
+    }
+    if ($python -and (Test-Path $contextScript)) {
+        $cliArgs = @($contextScript, "--model", $ModelPath, "--override", "$EnvContext")
+        try {
+            $out = & $python @cliArgs 2>$null
+            if ($LASTEXITCODE -eq 0 -and "$out" -match '^\d+$') { return [int]$out }
+        } catch {}
+    }
+    if ($ModelContextMax -le 0) { return 0 }
+    $raw = ([string]$EnvContext).Trim().ToLower()
+    $mult = 1
+    if ($raw.EndsWith("k")) { $mult = 1024; $raw = $raw.Substring(0, $raw.Length - 1) }
+    elseif ($raw.EndsWith("m")) { $mult = 1048576; $raw = $raw.Substring(0, $raw.Length - 1) }
+    $target = 0
+    try { $target = [int]([double]$raw * $mult) } catch { $target = 0 }
+    if ($target -le 0) { return 0 }
+    if ($target -gt $ModelContextMax) { $target = $ModelContextMax }
+    return [int]$target
+}
+$ContextOverride = Select-MyaiContext
+if ($EnvContext -and "$EnvContext" -ne "0" -and $ContextOverride -le 0) { Fail "CONTEXT_SELECTION_FAILED" }
+Log "model_context_max=$(if ($ModelContextMax -gt 0) { $ModelContextMax } else { 'unknown' })"
+Log "context_mode=$(if ($ContextOverride -gt 0) { 'override' } else { 'auto' })"
+Log "context_override=$(if ($ContextOverride -gt 0) { $ContextOverride } else { 'auto' })"
+
 $Hardware = [ordered]@{
     os = [ordered]@{ system = "Windows"; machine = $env:PROCESSOR_ARCHITECTURE }
     cpu = [ordered]@{ logical_cores = $Cores }
@@ -430,15 +465,15 @@ try {
     Log "server_start"
     if ($GpuMode) {
         if ($GpuMode -eq "cuda") { $env:CUDA_VISIBLE_DEVICES = "$GpuIndex" }
-        if (-not (Start-Llama $GpuMode $LlamaGpu "auto" "on" 120)) {
+        if (-not (Start-Llama $GpuMode $LlamaGpu "auto" "on" 120 $ContextOverride)) {
             Log "gpu_start_failed"
             Remove-Item "Env:CUDA_VISIBLE_DEVICES" -ErrorAction SilentlyContinue
             $ActualBackend = "cpu"
             $ActualGpuLayers = 0
-            if (-not (Start-Llama "cpu" $LlamaCpu "0" "off" 240)) { Fail "LLAMA_START_FAILED" }
+            if (-not (Start-Llama "cpu" $LlamaCpu "0" "on" 240 $ContextOverride)) { Fail "LLAMA_START_FAILED" }
         }
     } else {
-        if (-not (Start-Llama "cpu" $LlamaCpu "0" "off" 240)) { Fail "LLAMA_START_FAILED" }
+        if (-not (Start-Llama "cpu" $LlamaCpu "0" "on" 240 $ContextOverride)) { Fail "LLAMA_START_FAILED" }
     }
     Log "server_ready"
     Log "bench_server_ready_ms=$((Get-Ms) - $ServerStart)"

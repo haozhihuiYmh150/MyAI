@@ -192,6 +192,29 @@ if [ -n "$LLAMA_GPU" ]; then
   fi
 fi
 
+CONTEXT_SCRIPT="$ROOT/myai_context.py"
+MODEL_CONTEXT_MAX="${MYAI_MODEL_CONTEXT:-}"
+CONTEXT_PY="$(command -v python3 2>/dev/null || true)"
+CONTEXT_OVERRIDE=""
+if [ -n "${MYAI_CONTEXT:-}" ] && [ "${MYAI_CONTEXT:-0}" != "0" ]; then
+  if [ -n "$CONTEXT_PY" ] && [ -f "$CONTEXT_SCRIPT" ]; then
+    CONTEXT_OVERRIDE="$("$CONTEXT_PY" "$CONTEXT_SCRIPT" --model "$MODEL" --override "$MYAI_CONTEXT" 2>/dev/null || true)"
+  fi
+  case "$CONTEXT_OVERRIDE" in ''|*[!0-9]*) CONTEXT_OVERRIDE="" ;; esac
+  if [ -z "$CONTEXT_OVERRIDE" ] && [ -n "$MODEL_CONTEXT_MAX" ]; then
+    target="$MYAI_CONTEXT"
+    case "$target" in
+      *k|*K) target=$(( ${target%[kK]} * 1024 )) ;;
+      *m|*M) target=$(( ${target%[mM]} * 1048576 )) ;;
+    esac
+    CONTEXT_OVERRIDE="$(awk -v t="$target" -v m="$MODEL_CONTEXT_MAX" 'BEGIN{t=t+0; m=m+0; if(t>m) t=m; if(t>0) printf "%d\n", t}')"
+  fi
+  [ -n "$CONTEXT_OVERRIDE" ] || fail "CONTEXT_SELECTION_FAILED"
+fi
+log "model_context_max=${MODEL_CONTEXT_MAX:-unknown}"
+log "context_mode=$([ -n "$CONTEXT_OVERRIDE" ] && printf override || printf auto)"
+log "context_override=${CONTEXT_OVERRIDE:-auto}"
+
 cat > "$SESSION/hardware.json" <<EOF
 {
   "os": {"system": "$(uname -s)", "machine": "$(uname -m)"},
@@ -248,8 +271,10 @@ start_llama() {
   local ngl="$3"
   local fit="$4"
   local timeout="$5"
+  local context="$6"
   set_llama_lib_path "$llama"
-  local cmd=("$llama" -m "$MODEL" --alias "$ALIAS" -c 0 -np 1 -ngl "$ngl" --fit "$fit" -t "$THREADS")
+  local cmd=("$llama" -m "$MODEL" --alias "$ALIAS" -np 1 -ngl "$ngl" --fit "$fit" -t "$THREADS")
+  [ -z "$context" ] || cmd+=(-c "$context")
   if [ -n "$KV_TYPE" ] && [ "$KV_TYPE" != "f16" ]; then
     cmd+=(-ctk "$KV_TYPE" -ctv "$KV_TYPE")
   fi
@@ -259,7 +284,7 @@ start_llama() {
   if [ -n "$DRAFT_MODEL" ]; then
     cmd+=(--spec-draft-model "$DRAFT_MODEL")
   fi
-  cmd+=(--host 127.0.0.1 --port "$PORT")
+  cmd+=(--log-jsonl --log-timestamps --metrics --host 127.0.0.1 --port "$PORT")
   "${cmd[@]}" >"$LLAMA_LOG" 2>&1 &
   LLAMA_PID=$!
   local ready=0 deadline=$((SECONDS + timeout))
@@ -366,15 +391,15 @@ SERVER_START_MS="$(now_ms)"
 log "server_start"
 if [ -n "$GPU_MODE" ]; then
   if [ "$GPU_MODE" = "cuda" ]; then export CUDA_VISIBLE_DEVICES="$GPU_INDEX"; fi
-  if ! start_llama "$GPU_MODE" "$LLAMA_GPU" "auto" "on" 120; then
+  if ! start_llama "$GPU_MODE" "$LLAMA_GPU" "auto" "on" 120 "$CONTEXT_OVERRIDE"; then
     log "gpu_start_failed"
     unset CUDA_VISIBLE_DEVICES || true
     ACTUAL_BACKEND="cpu"
     ACTUAL_NGL_REPORT=0
-    if ! start_llama "cpu" "$LLAMA_CPU" "0" "off" 240; then fail "LLAMA_START_FAILED"; fi
+    if ! start_llama "cpu" "$LLAMA_CPU" "0" "on" 240 "$CONTEXT_OVERRIDE"; then fail "LLAMA_START_FAILED"; fi
   fi
 else
-  if ! start_llama "cpu" "$LLAMA_CPU" "0" "off" 240; then fail "LLAMA_START_FAILED"; fi
+  if ! start_llama "cpu" "$LLAMA_CPU" "0" "on" 240 "$CONTEXT_OVERRIDE"; then fail "LLAMA_START_FAILED"; fi
 fi
 log "server_ready"
 log "bench_server_ready_ms=$(( $(now_ms) - SERVER_START_MS ))"

@@ -13,7 +13,9 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "launcher"))
 from download import download
+from myai_context import read_model_context
 from verify import sha256, verify
 
 MAX_ASSET_BYTES = 2 * 1024 * 1024 * 1024
@@ -161,15 +163,16 @@ def package_name(platform: str, model_name: str) -> str:
 
 def launcher_files(repo: Path, target: str) -> list[tuple[Path, Path]]:
     if target.startswith("ubuntu"):
-        return [(repo / "launcher/linux" / name, Path(name)) for name in ("MyAI.sh", "MyAI.desktop", "MyAI-check-env.sh", "MyAI-check-env.desktop", "MyAI-set-workspace.sh", "MyAI-set-workspace.desktop")]
+        return [(repo / "launcher/linux" / name, Path(name)) for name in ("MyAI.sh", "MyAI.desktop", "MyAI-check-env.sh", "MyAI-check-env.desktop", "MyAI-set-workspace.sh", "MyAI-set-workspace.desktop")] + [(repo / "launcher/myai_context.py", Path("myai_context.py"))]
     if target.startswith("macos"):
-        return [(repo / "launcher/macos/MyAI.command", Path("MyAI.command"))]
+        return [(repo / "launcher/macos/MyAI.command", Path("MyAI.command")), (repo / "launcher/myai_context.py", Path("myai_context.py"))]
     return [
         (repo / "launcher/windows/MyAI.bat", Path("MyAI.bat")),
         (repo / "launcher/windows/MyAI.ps1", Path("MyAI.ps1")),
         (repo / "launcher/windows/MyAI-check-env.bat", Path("MyAI-check-env.bat")),
         (repo / "launcher/windows/MyAI-check-env.ps1", Path("MyAI-check-env.ps1")),
         (repo / "launcher/windows/MyAI-set-workspace.bat", Path("MyAI-set-workspace.bat")),
+        (repo / "launcher/myai_context.py", Path("myai_context.py")),
     ]
 
 
@@ -219,6 +222,7 @@ def write_runtime_env(
     model: dict,
     shards: list[str],
     runtime: dict,
+    model_context: int,
 ) -> None:
     values = {
         "MYAI_TARGET": target,
@@ -227,6 +231,7 @@ def write_runtime_env(
         "MYAI_MODEL_SHARDS": ",".join(shards),
         "MYAI_MODEL_SHARD_COUNT": len(shards),
         "MYAI_MODEL_ALIAS": "myai-ornith-9b-q4",
+        "MYAI_MODEL_CONTEXT": model_context,
         "MYAI_MIN_DRAM_GB": model["min_dram_gb"],
         "MYAI_CPU_MIN_DRAM_GB": model.get("cpu_min_dram_gb", model["min_dram_gb"]),
         "MYAI_MIN_VRAM_GB": model["min_vram_gb"],
@@ -248,7 +253,7 @@ def write_runtime_env(
 
 
 def write_release_manifest(path: Path, manifest: dict, target: str, name: str, model_name: str,
-                           model: dict, shards: list[Path], runtime: dict) -> None:
+                           model: dict, shards: list[Path], runtime: dict, model_context: int) -> None:
     data = {
         "format": 1,
         "target": target,
@@ -278,6 +283,7 @@ def write_release_manifest(path: Path, manifest: dict, target: str, name: str, m
                 "size": model["size"],
             },
             "kv_cache_type": model.get("kv_cache_type", "q8_0"),
+            "context_length": model_context,
             "spec_type": model.get("spec_type"),
             "spec_draft_n_max": model.get("spec_draft_n_max"),
             "draft": model.get("draft"),
@@ -397,6 +403,7 @@ def build(args: argparse.Namespace) -> Path:
         if not model_path.is_file():
             download(f"https://huggingface.co/{model['repository']}/resolve/{model['revision']}/{model['filename']}", model_path)
         verify(model_path, model["sha256"])
+        model_context = read_model_context(model_path)
         if model.get("shard_max_size"):
             output_prefix = package_stage / Path(model["filename"]).stem
             shards = split_model(model_path, output_prefix, split_binary, model["shard_max_size"])
@@ -427,6 +434,7 @@ def build(args: argparse.Namespace) -> Path:
             model,
             [shard.name for shard in shards],
             runtime,
+            model_context,
         )
         write_release_manifest(
             package_stage / "manifest.json",
@@ -437,6 +445,7 @@ def build(args: argparse.Namespace) -> Path:
             model,
             shards,
             runtime,
+            model_context,
         )
         write_checksums(package_stage)
         shard_sizes = {shard.name: shard.stat().st_size for shard in shards}

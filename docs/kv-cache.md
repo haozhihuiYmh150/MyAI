@@ -52,13 +52,13 @@
 | 256K + MTP | 5.38 GiB | 4.25 + 0.53 GiB | ~1–2 GiB | ~11.2–12.2 GiB | 放不下/非常贴边，通常需 CPU offload 降层 |
 | 128K + MTP | 5.38 GiB | 2.13 + 0.27 GiB | ~1–2 GiB | ~8.8–9.8 GiB | 比较稳妥 |
 
-当前启动器用 `-c 0` 从模型元数据取 262144，并且 `-c 0` 会关闭 `--fit` 的上下文缩减；`-ngl auto --fit on` 更可能减少 GPU layers，而不是自动把上下文降到 128K。因此若目标是 3060 默认稳妥，需要在启动器/配置里显式提供上下文上限（例如 `MYAI_CONTEXT=131072`，并让 `--fit` 在该上限内工作），而不是依赖自动 fit。
+启动器默认不写死 `-c`，而是让 `llama.cpp --fit` 按实际可用显存/内存和模型自身的 `n_ctx_train` 上限选择上下文；模型上限由 GGUF 元数据动态读取，并通过 `MYAI_CONTEXT` 支持显式覆盖（会被模型上限截断）。构建包时还会把模型上限写入 `runtime.env` 的 `MYAI_MODEL_CONTEXT` 作为无 Python 时的回退值。因此 3060 12GB 会自然落到接近 128K 的可用档，更高显存档则可以自动使用模型完整上下文。
 
 注意：以上是静态容量估算，尚未在真实 3060 12GB 上测启动、吞吐和 CUDA 峰值；需要真机验证后再写入 README/发布说明。
 
 ## 5. 后续设想
 
-1. **先做确定性降档**：按可用显存选上下文档位（如 8–12GB 档 128K，更高显存档 256K），保留 `-c` 显式覆盖；同时评估 KV 量化（`q8_0` 已使用，进一步 `q4` 需验证质量和后端支持）。
+1. **先做确定性降档**：已默认交给 `llama.cpp --fit` 按实际可用显存/内存和模型上限选择上下文，并保留 `MYAI_CONTEXT` 覆盖；同时评估 KV 量化（`q8_0` 已使用，进一步 `q4` 需验证质量和后端支持）。
 2. **测 CPU KV 模式的真实代价**：对比 `-nkvo`、部分 `-ngl`、纯 CPU 的启动成功率和 decode tok/s；这类模式只是把 KV/attention 放 CPU，不是预取，不能期待 MFlashKV 收益。
 3. **Dense 模型的有限预取**：若坚持 CPU DRAM ↔ GPU 分层，需要给 llama.cpp 增加 paged KV + pinned host buffer + 双缓冲，在 layer N/N+1 计算期间对 layer N+2 做异步 H2D copy，并在 attention 前 event 同步。对 dense full attention，256K 每层 KV 数百 MiB，单 token decode 的搬运量会压垮 PCIe，因此只适合较短上下文/部分层，或配合稀疏/压缩 KV。
 4. **真正想复现 MFlashKV**：需要换到带 lookahead indexer 的 sparse attention 模型（如 MSA2 系）并改 llama.cpp/独立 runtime 做 block selection、HBM 槽位管理、异步 NVMe/DRAM I/O；不建议在本代 dense 9B 上强行实现。

@@ -49,6 +49,8 @@ jobs:
         run: python packaging/examples.py --output MyAI-Examples.zip
       - name: Verify E2E graders and fixture hashes
         run: python tests/test_e2e_graders.py
+      - name: Verify context selection
+        run: python tests/test_myai_context.py
       - name: Verify flat release and OpenCode read/rg smoke
         if: runner.os == 'Linux'
         shell: bash
