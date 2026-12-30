@@ -61,7 +61,7 @@
 
 1. 打开 [Releases](https://github.com/haozhihuiYmh150/MyAI/releases)，选择与你的系统对应的 `windows-x64` 或 `linux-x64` 版本，展开 **Assets**。
 2. 跳过 `Source code` 源码包和可选的 `MyAI-check-env` 预检脚本。**其余文件全部下载到同一个可写目录，保留原文件名，无需手动解压。**
-3. Windows 双击 `MyAI.bat`。Linux 确认来源可信后，右键 `MyAI.desktop` 选择「允许启动」再双击，或在目录中运行 `bash ./MyAI.sh`。默认打开浏览器 Web 界面；无法启动 Web 时自动回退终端 TUI。
+3. Windows 双击 `MyAI.bat`。Linux 确认来源可信后，右键 `MyAI.desktop` 选择「允许启动」再双击，或在目录中运行 `bash ./MyAI.sh`。默认打开浏览器 Web 界面；无法启动 Web 时自动回退终端 TUI。首次启动可用系统文件夹选择框指定工作区（取消则使用默认 `workspace/`），之后可用 `MyAI-set-workspace.bat` / `MyAI-set-workspace.desktop` 重新选择。
 
 首次启动会自动解压运行环境，需要额外磁盘空间。启动后默认打开 Local Web GUI，直接在浏览器里提问；无法启动 Web 时进入终端 TUI。换电脑时，可用 U 盘或共享目录复制同平台的发布文件。[包内容与迁移说明](docs/usage.md#包里有什么)
 

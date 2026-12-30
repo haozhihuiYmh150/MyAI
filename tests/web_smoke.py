@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import platform
@@ -136,7 +137,9 @@ def run_ui_task(url: str, workspace: Path, timeout: int, output: Path) -> dict:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        page.goto(url, wait_until="domcontentloaded", timeout=60000)
+        directory = base64.urlsafe_b64encode(str(workspace).encode("utf-8")).decode("ascii").rstrip("=")
+        session_url = f"{url.rstrip('/')}/{directory}/session"
+        page.goto(session_url, wait_until="domcontentloaded", timeout=60000)
         prompt_input = page.locator('[data-component="prompt-input"]')
         prompt_input.wait_for(state="visible", timeout=120000)
         prompt_input.click()
@@ -209,9 +212,9 @@ def main() -> int:
     }
     try:
         for mode in (("api",) if args.mode == "api" else ("ui",) if args.mode == "ui" else ("api", "ui")):
-            with tempfile.TemporaryDirectory(prefix="myai-web-smoke-") as temporary:
+            with tempfile.TemporaryDirectory(prefix="myai-web-smoke-", ignore_cleanup_errors=True) as temporary:
                 root = Path(temporary)
-                workspace = root / "workspace"
+                workspace = (root / "workspace").resolve()
                 workspace.mkdir()
                 for path in agent_bench.FIXTURE_DIR.iterdir():
                     if path.is_file():

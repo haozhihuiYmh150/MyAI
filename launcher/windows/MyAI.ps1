@@ -140,6 +140,112 @@ if (Test-Path $EnvPath) {
         }
     }
 }
+
+$WorkspaceFile = Join-Path $Root "config\workspace"
+$script:PickerUnavailable = $false
+$script:PickerCancelled = $false
+
+function Read-WorkspaceFile {
+    if (-not (Test-Path $WorkspaceFile)) { return $null }
+    foreach ($line in Get-Content -Path $WorkspaceFile -ErrorAction SilentlyContinue) {
+        $value = $line.Trim().TrimStart([char]0xFEFF)
+        if (-not $value -or $value.StartsWith("#")) { continue }
+        return $value
+    }
+    return $null
+}
+
+function Resolve-WorkspacePath([string]$path) {
+    $value = [Environment]::ExpandEnvironmentVariables($path.Trim())
+    $profileDir = [Environment]::GetFolderPath("UserProfile")
+    if ($value -eq "~") { $value = $profileDir }
+    elseif ($value.StartsWith("~/") -or $value.StartsWith("~\")) { $value = Join-Path $profileDir $value.Substring(2) }
+    if (-not [System.IO.Path]::IsPathRooted($value)) { $value = Join-Path $Root $value }
+    try { return [System.IO.Path]::GetFullPath($value) } catch { return $value }
+}
+
+function Save-Workspace([string]$path) {
+    $configDir = Split-Path -Parent $WorkspaceFile
+    New-Item -ItemType Directory -Force -Path $configDir | Out-Null
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($WorkspaceFile, "$path`n", $utf8)
+}
+
+function Select-WorkspaceFolder {
+    $script:PickerUnavailable = $false
+    $script:PickerCancelled = $false
+    if (-not [Environment]::UserInteractive) {
+        $script:PickerUnavailable = $true
+        return $null
+    }
+    try {
+        Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop
+        $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
+        $dialog.Description = "选择 MyAI 工作区"
+        $dialog.ShowNewFolderButton = $true
+        $initial = Join-Path $Root "workspace"
+        if (-not (Test-Path $initial)) { $initial = [Environment]::GetFolderPath("MyDocuments") }
+        if ($initial -and (Test-Path $initial)) { $dialog.SelectedPath = $initial }
+        $result = $dialog.ShowDialog()
+        if ($result -eq [System.Windows.Forms.DialogResult]::OK -and $dialog.SelectedPath) {
+            return $dialog.SelectedPath
+        }
+        $script:PickerCancelled = $true
+        return $null
+    } catch {
+        $script:PickerUnavailable = $true
+        return $null
+    }
+}
+
+if ($env:MYAI_PICK_WORKSPACE -eq "1") {
+    $selected = Select-WorkspaceFolder
+    if ($selected) {
+        $resolved = Resolve-WorkspacePath $selected
+        if (-not (Test-Path -PathType Container -Path $resolved)) { Fail "WORKSPACE_NOT_FOUND" }
+        Save-Workspace $resolved
+        Log "workspace_saved"
+        exit 0
+    }
+    if ($script:PickerCancelled) { Log "workspace_picker_cancelled"; exit 0 }
+    Fail "WORKSPACE_PICKER_UNAVAILABLE"
+}
+
+$WorkspaceSource = "default"
+$Workspace = Join-Path $Root "workspace"
+$configuredWorkspace = $null
+if ($env:MYAI_WORKSPACE) {
+    $configuredWorkspace = $env:MYAI_WORKSPACE
+    $WorkspaceSource = "env"
+} else {
+    $fileWorkspace = Read-WorkspaceFile
+    if ($fileWorkspace) {
+        $configuredWorkspace = $fileWorkspace
+        $WorkspaceSource = "config"
+    }
+}
+if ($configuredWorkspace) {
+    $Workspace = Resolve-WorkspacePath $configuredWorkspace
+    if (-not (Test-Path -PathType Container -Path $Workspace)) { Fail "WORKSPACE_NOT_FOUND" }
+} elseif ([string]::IsNullOrEmpty($env:MYAI_CHECK) -and [string]::IsNullOrEmpty($env:CI)) {
+    $selected = Select-WorkspaceFolder
+    if ($selected) {
+        $candidate = Resolve-WorkspacePath $selected
+        if (Test-Path -PathType Container -Path $candidate) {
+            $Workspace = $candidate
+            $WorkspaceSource = "picker"
+            Save-Workspace $Workspace
+        } else {
+            Log "workspace_picker_invalid"
+        }
+    } elseif ($script:PickerCancelled) {
+        Log "workspace_picker_cancelled"
+    }
+}
+Log "workspace_source=$WorkspaceSource"
+if (-not (Test-Path -PathType Container -Path $Workspace)) {
+    New-Item -ItemType Directory -Force -Path $Workspace | Out-Null
+}
 $ModelFile = $EnvMap["MYAI_MODEL_FILENAME"]
 if (-not $ModelFile) { Fail "RUNTIME_ENV_MISSING" }
 $ModelRoot = if (Test-Path (Join-Path $Root $ModelFile)) { $Root } else { Join-Path $Root "models" }
@@ -333,7 +439,6 @@ try {
     if ($Context -le 0) { Fail "CONTEXT_MISSING" }
     Log "context_tokens=$Context"
 
-    $Workspace = if ($env:MYAI_WORKSPACE) { $env:MYAI_WORKSPACE } else { Join-Path $Root "workspace" }
     $HomeDir = if ($env:MYAI_HOME) { $env:MYAI_HOME } else { Join-Path $Root "home" }
     foreach ($dir in @($Workspace, $HomeDir, (Join-Path $HomeDir "AppData\Roaming"), (Join-Path $HomeDir "AppData\Local"), (Join-Path $HomeDir ".config"), (Join-Path $HomeDir ".local\share"), (Join-Path $HomeDir ".local\state"), (Join-Path $HomeDir ".cache"))) {
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -387,7 +492,12 @@ try {
         enabled_providers = @("llama.cpp")
         permission = [ordered]@{ '*' = "ask"; read = "allow"; external_directory = "ask" }
     }
-    [System.IO.File]::WriteAllText((Join-Path $Workspace "opencode.json"), ($Config | ConvertTo-Json -Depth 12), $Utf8)
+    $OpenCodeConfigDir = Join-Path $HomeDir ".config\opencode"
+    New-Item -ItemType Directory -Force -Path $OpenCodeConfigDir | Out-Null
+    $OpenCodeConfigPath = Join-Path $OpenCodeConfigDir "opencode.json"
+    [System.IO.File]::WriteAllText($OpenCodeConfigPath, ($Config | ConvertTo-Json -Depth 12), $Utf8)
+    $env:OPENCODE_CONFIG = $OpenCodeConfigPath
+    $env:OPENCODE_DISABLE_PROJECT_CONFIG = "1"
     Log "bench_startup_to_opencode_ms=$((Get-Ms) - $LaunchStart)"
 
     if ($env:MYAI_CHECK -eq "1") {
@@ -438,7 +548,7 @@ try {
                 Log "web_ui_exit=$ExitCode"
                 $WebProcess = $null
                 $UsedWeb = $true
-            } elseif ([Environment]::UserInteractive) {
+            } elseif ([Environment]::UserInteractive -or $env:MYAI_FORCE_INTERACTIVE -eq "1") {
                 if (Start-WebUi $webPort) {
                     Log "ui_mode=web"
                     $WebProcess.WaitForExit()

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=MyAI Set Workspace
+Comment=Choose the MyAI workspace folder
+Icon=folder
+Terminal=false
+Categories=Development;
+Exec=bash -c "bash \\"\\$(dirname -- \\"\\$1\\")/MyAI-set-workspace.sh\\"" MyAI %k

@@ -26,6 +26,12 @@ Windows 使用弹窗显示结果。Linux 下载 `MyAI-check-env.desktop` 与 `My
 
 Web 服务只监听本机 `127.0.0.1`。**关闭浏览器标签页不会停止后台服务**；需要退出时关闭启动它的终端窗口，或按 `Ctrl+C`。正常退出会由 Launcher 清理 `opencode web` 和 `llama-server`；强制杀进程可能留下后台进程。`MYAI_CHECK=web` 可用于只检查 Web 服务是否能启动后退出。
 
+## 选择工作区
+
+默认工作区是发布目录内的 `workspace/`。也可以用 `MYAI_WORKSPACE` 环境变量指定。普通用户不需要手写配置：在有图形环境的系统上首次启动时（未设置上述变量且没有 `config/workspace`），Launcher 会弹出系统文件夹选择框（Linux 使用 `zenity`、`kdialog` 或 `yad`，Windows 使用系统文件夹对话框），鼠标选择项目根目录后会保存到 `config/workspace`，以后直接使用；取消则使用默认 `workspace/`。没有图形环境、CI 或 `MYAI_CHECK` 诊断模式会跳过弹框。
+
+需要更换目录时，运行 `MyAI-set-workspace.sh`（Linux 桌面对应 `MyAI-set-workspace.desktop`）或双击 `MyAI-set-workspace.bat`（Windows），重新选择后覆盖 `config/workspace`。路径不存在时会报 `WORKSPACE_NOT_FOUND`，不会静默回退。日志只记录 `workspace_source`，不记录完整路径。
+
 ## 包里有什么
 
 | 标准版内容 | 下载大小 | 用途 |
@@ -36,11 +42,11 @@ Web 服务只监听本机 `127.0.0.1`。**关闭浏览器标签页不会停止�
 
 无需另装 Python、Node.js 或 CUDA Toolkit。DFlash 变体另带约 0.7 GB 的草稿模型，速度取决于硬件、上下文和任务，详见[模型说明](models.md)。
 
-首次启动会校验并解压运行时到发布目录内的 `.myai/runtime/`。随后命中同一版本的缓存时会跳过解压。日志写入 `logs/`，工作区和 OpenCode 主目录分别写入 `workspace/`、`home/`。Launcher 还会把 OpenCode 的 HOME、XDG config/data/cache/state（以及 Windows 的 APPDATA/LOCALAPPDATA）重定向到 `home/`，并把 `TMPDIR`/`TEMP`/`TMP` 指向 `.myai/tmp/`，因此 OpenCode 的配置、会话数据和日志（包括该版本使用的 `opencode.db`，如有）都落在发布目录内。模型分片不会解压或合并，运行时直接从发布目录加载，不能只保留第一个分片。
+首次启动会校验并解压运行时到发布目录内的 `.myai/runtime/`。随后命中同一版本的缓存时会跳过解压。日志写入 `logs/`；工作区默认是 `workspace/`（可用文件夹选择框改为其他目录，选择结果保存在 `config/workspace`）；OpenCode 主目录写入 `home/`。Launcher 会把 OpenCode 的 HOME、XDG config/data/cache/state（以及 Windows 的 APPDATA/LOCALAPPDATA）重定向到 `home/`，并把 `TMPDIR`/`TEMP`/`TMP` 指向 `.myai/tmp/`；生成的 `opencode.json` 也写到 `home/.config/opencode/opencode.json`，通过 `OPENCODE_CONFIG` 传入并禁用项目级配置，因此不会再向工作区写入配置文件，OpenCode 的配置、会话数据和日志（包括该版本使用的 `opencode.db`，如有）都落在发布目录内。模型分片不会解压或合并，运行时直接从发布目录加载，不能只保留第一个分片。
 
 Windows 的 `MyAI.bat` 需要同目录的 `MyAI.ps1`。Linux 桌面若没有「允许启动」选项，或旧包没有 `MyAI.desktop`，可在发布目录运行 `bash ./MyAI.sh`，无需 `chmod`。
 
-迁移到同平台的另一台电脑时，复制原始发布文件即可，新电脑会自行准备缓存。不要把用过的 `home/`、`workspace/`、`logs/` 或 `.myai/` 一并分发给别人，以免带出会话、项目文件、诊断信息或旧缓存。
+迁移到同平台的另一台电脑时，复制原始发布文件即可，新电脑会自行准备缓存。不要把用过的 `home/`、`workspace/`、`logs/`、`config/workspace` 或 `.myai/` 一并分发给别人，以免带出会话、项目文件、诊断信息或旧缓存。
 
 ## 运行机制与验证范围
 
@@ -48,6 +54,6 @@ Windows 的 `MyAI.bat` 需要同目录的 `MyAI.ps1`。Linux 桌面若没有「�
 
 启动器的诊断日志记录硬件、版本、校验和启停状态，不记录提问、模型回答、文档内容、密钥或完整路径。OpenCode 会话历史与启动器日志是两回事，详见[日志说明](logging.md)。
 
-Linux 和 Windows 的 CI 分别覆盖标准包和 DFlash 包的构建、CPU 启动、OpenCode `read` / `grep` 工具调用，以及 23 种语言的 OpenTUI 解析器预置。`main` 分支的标准包测试还会生成[性能报告](../README.md#性能实测)。这些检查不能证明特定显卡的 CUDA 性能、GPU 失败回退在所有机器上都有效，或 Windows 交互界面长期稳定。
+Linux 和 Windows 的 CI 分别覆盖标准包和 DFlash 包的构建、CPU 启动、OpenCode `read` / `grep` 工具调用，以及 23 种语言的 OpenTUI 解析器预置。Linux CI 还会用 Playwright 验证 OpenCode Web API 与界面，并用 `tests/launcher_ui_smoke.py` 验证启动器优先启动 Web、Web 启动失败回退 CLI、无图形环境跳过 Web 的分支以及工作区选择结果保存；Windows CI 用 `tests/launcher_windows_smoke.py` 验证工作区配置、Web 优先启动和 Web 启动失败回退 CLI。`main` 分支的标准包测试还会生成[性能报告](../README.md#性能实测)。这些检查不能证明特定显卡的 CUDA 性能、GPU 失败回退在所有机器上都有效，或 Windows 交互界面长期稳定。
 
 macOS Metal 尚待真机验证。项目不承诺兼容任意模型和显卡，也不以扫描件 OCR 或复杂 Office 排版还原为目标。

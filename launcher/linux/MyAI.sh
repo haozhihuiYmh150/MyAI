@@ -31,6 +31,114 @@ ENV_FILE="$ROOT/runtime.env"
 if [ -f "$ENV_FILE" ]; then
   . "$ENV_FILE"
 fi
+WORKSPACE_FILE="$ROOT/config/workspace"
+
+workspace_read_config() {
+  [ -f "$WORKSPACE_FILE" ] || return 1
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    line="${line#"${line%%[![:space:]]*}"}"
+    line="${line%"${line##*[![:space:]]}"}"
+    case "$line" in ''|'#'*) continue;; esac
+    printf '%s\n' "$line"
+    return 0
+  done < "$WORKSPACE_FILE"
+  return 1
+}
+
+workspace_resolve() {
+  local path="$1"
+  case "$path" in
+    '~') path="$HOME" ;;
+    '~/'*) path="$HOME/${path#'~/'}" ;;
+  esac
+  case "$path" in
+    /*) ;;
+    *) path="$ROOT/$path" ;;
+  esac
+  printf '%s\n' "$path"
+}
+
+workspace_save() {
+  mkdir -p "$ROOT/config"
+  printf '%s\n' "$1" > "$WORKSPACE_FILE"
+}
+
+workspace_pick() {
+  local selected=""
+  if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    return 20
+  fi
+  if command -v zenity >/dev/null 2>&1; then
+    if selected="$(zenity --file-selection --directory --title="选择 MyAI 工作区" --filename="$HOME/" 2>/dev/null)" && [ -n "$selected" ]; then
+      printf '%s\n' "$selected"
+      return 0
+    fi
+    return 10
+  fi
+  if command -v kdialog >/dev/null 2>&1; then
+    if selected="$(kdialog --getexistingdirectory "$HOME" --title "选择 MyAI 工作区" 2>/dev/null)" && [ -n "$selected" ]; then
+      printf '%s\n' "$selected"
+      return 0
+    fi
+    return 10
+  fi
+  if command -v yad >/dev/null 2>&1; then
+    if selected="$(yad --file --directory --title="选择 MyAI 工作区" --filename="$HOME/" 2>/dev/null)" && [ -n "$selected" ]; then
+      printf '%s\n' "$selected"
+      return 0
+    fi
+    return 10
+  fi
+  return 20
+}
+
+if [ "${MYAI_PICK_WORKSPACE:-0}" = "1" ]; then
+  pick_rc=0
+  picked="$(workspace_pick)" || pick_rc=$?
+  if [ "$pick_rc" -eq 0 ] && [ -n "$picked" ]; then
+    picked="$(workspace_resolve "$picked")"
+    [ -d "$picked" ] || fail "WORKSPACE_NOT_FOUND"
+    workspace_save "$picked" || fail "WORKSPACE_SAVE_FAILED"
+    log "workspace_saved"
+    exit 0
+  fi
+  if [ "$pick_rc" -eq 10 ]; then
+    log "workspace_picker_cancelled"
+    exit 0
+  fi
+  fail "WORKSPACE_PICKER_UNAVAILABLE"
+fi
+
+WORKSPACE_SOURCE="default"
+WORKSPACE="$ROOT/workspace"
+if [ -n "${MYAI_WORKSPACE:-}" ]; then
+  WORKSPACE="$(workspace_resolve "$MYAI_WORKSPACE")"
+  WORKSPACE_SOURCE="env"
+elif workspace_config="$(workspace_read_config)"; then
+  WORKSPACE="$(workspace_resolve "$workspace_config")"
+  WORKSPACE_SOURCE="config"
+elif [ -z "${MYAI_CHECK:-}" ] && [ -z "${CI:-}" ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
+  pick_rc=0
+  picked="$(workspace_pick)" || pick_rc=$?
+  if [ "$pick_rc" -eq 0 ] && [ -n "$picked" ]; then
+    candidate="$(workspace_resolve "$picked")"
+    if [ -d "$candidate" ]; then
+      WORKSPACE="$candidate"
+      WORKSPACE_SOURCE="picker"
+      workspace_save "$WORKSPACE" || log "workspace_save_failed"
+    else
+      log "workspace_picker_invalid"
+    fi
+  elif [ "$pick_rc" -eq 10 ]; then
+    log "workspace_picker_cancelled"
+  fi
+fi
+if [ "$WORKSPACE_SOURCE" != "default" ]; then
+  [ -d "$WORKSPACE" ] || fail "WORKSPACE_NOT_FOUND"
+fi
+log "workspace_source=$WORKSPACE_SOURCE"
 : "${MYAI_MODEL_FILENAME:?missing runtime.env}"
 ALIAS="${MYAI_MODEL_ALIAS:-myai-ornith-9b-q4}"
 MIN_DRAM="${ENV_MIN_DRAM:-${MYAI_MIN_DRAM_GB:-16}}"
@@ -388,7 +496,6 @@ context="$(printf '%s' "$props" | grep -oE '"n_ctx"[[:space:]]*:[[:space:]]*[0-9
 [ -n "$context" ] || fail "CONTEXT_MISSING"
 log "context_tokens=$context"
 
-WORKSPACE="${MYAI_WORKSPACE:-$ROOT/workspace}"
 HOME_DIR="${MYAI_HOME:-$ROOT/home}"
 mkdir -p "$WORKSPACE" "$HOME_DIR/.config" "$HOME_DIR/.local/share" "$HOME_DIR/.cache" "$HOME_DIR/.local/state"
 export HOME="$HOME_DIR"
@@ -415,7 +522,10 @@ if [ -d "$TS_SOURCE" ]; then
 fi
 
 OUTPUT_LIMIT=$(( context / 4 < 4096 ? context / 4 : 4096 ))
-cat > "$WORKSPACE/opencode.json" <<EOF
+OPENCODE_CONFIG_DIR="$HOME_DIR/.config/opencode"
+OPENCODE_CONFIG_FILE="$OPENCODE_CONFIG_DIR/opencode.json"
+mkdir -p "$OPENCODE_CONFIG_DIR"
+cat > "$OPENCODE_CONFIG_FILE" <<EOF
 {
   "\$schema": "https://opencode.ai/config.json",
   "provider": {
@@ -437,6 +547,8 @@ cat > "$WORKSPACE/opencode.json" <<EOF
   "permission": {"*": "ask", "read": "allow", "external_directory": "ask"}
 }
 EOF
+export OPENCODE_CONFIG="$OPENCODE_CONFIG_FILE"
+export OPENCODE_DISABLE_PROJECT_CONFIG=1
 
 log "bench_startup_to_opencode_ms=$(( $(now_ms) - LAUNCH_START_MS ))"
 if [ "${MYAI_CHECK:-0}" = "web" ]; then

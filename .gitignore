@@ -6,6 +6,7 @@
 /packaging/cache/
 /cache/
 /config/opencode.json
+/config/workspace
 /logs/
 /dist/
 __pycache__/
