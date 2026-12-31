@@ -175,6 +175,9 @@ def run_cli_fallback(launcher: Path, package: Path, root: Path) -> dict:
     llama_port, web_port = free_ports(2)
     env = base_env(log_root, fake_bin, ":0")
     env["MYAI_WEB_START_TIMEOUT"] = "0"
+    sentinels = [Path(env["MYAI_WORKSPACE"]) / name for name in ("myai-read-check.txt", "myai-rg-check.txt")]
+    for path in sentinels:
+        path.write_bytes(b"existing user data")
     env["MYAI_PORT"] = str(llama_port)
     env["MYAI_WEB_PORT"] = str(web_port)
 
@@ -194,6 +197,9 @@ def run_cli_fallback(launcher: Path, package: Path, root: Path) -> dict:
         stop_group(proc)
     assert_no_error(log_root)
     wait_ports_free([llama_port, web_port], PORT_RELEASE_TIMEOUT)
+    for path in sentinels:
+        if path.read_bytes() != b"existing user data":
+            raise RuntimeError(f"Launcher modified workspace file: {path.name}")
     return {"case": "web-failure-fallback-cli", "ok": True, "log": str(log)}
 
 

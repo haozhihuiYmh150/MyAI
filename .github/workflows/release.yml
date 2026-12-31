@@ -64,6 +64,17 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     steps:
+      - name: Validate Linux release tag
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc[1-9][0-9]*-linux-x64$ ]]; then
+            echo 'RELEASE_KIND=rc' >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-linux-x64$ ]]; then
+            echo 'RELEASE_KIND=stable' >> "$GITHUB_ENV"
+          else
+            echo 'Invalid Linux release tag' >&2
+            exit 1
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -89,13 +100,27 @@ jobs:
           [ -f extracted/home/.config/opencode/AGENTS.md ]
       - name: Build example data archive
         run: python packaging/examples.py --output dist/MyAI-Examples.zip
+      - name: Verify Linux release assets
+        working-directory: dist/MyAI-Linux-x64
+        run: |
+          mv ../MyAI-Examples.zip .
+          sha256sum MyAI-Examples.zip >> SHA256SUMS
+          sha256sum --check --strict SHA256SUMS
+          for asset in *; do
+            [[ -s "$asset" && -f "$asset" && $(stat -c %s "$asset") -lt 2147483648 ]] || exit 1
+          done
       - name: Publish GitHub Release
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "${GITHUB_REF_NAME}" dist/MyAI-Linux-x64/* dist/MyAI-Examples.zip \
-            --generate-notes --title "MyAI ${GITHUB_REF_NAME}"
+          case "$RELEASE_KIND" in
+            rc) flags=(--prerelease --latest=false --notes 'Ubuntu 22.04 x64 候选版，待 RTX 3060 实机验收。将所有发布附件放在同一目录，运行 `sha256sum -c SHA256SUMS`，通过后运行 `bash ./MyAI.sh`。') ;;
+            stable) flags=(--generate-notes) ;;
+            *) exit 1 ;;
+          esac
+          gh release create "$GITHUB_REF_NAME" dist/MyAI-Linux-x64/* --verify-tag \
+            --title "MyAI $GITHUB_REF_NAME" "${flags[@]}"
       - name: Upload release diagnostics
         if: always()
         uses: actions/upload-artifact@v4

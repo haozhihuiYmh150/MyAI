@@ -498,6 +498,7 @@ run_cli_ui() {
   return "$rc"
 }
 
+AGENT_WORKSPACE=""
 cleanup() {
   if [ -n "${WEB_PID:-}" ]; then
     stop_web_ui
@@ -510,8 +511,9 @@ cleanup() {
     wait "$LLAMA_PID" 2>/dev/null || rc=$?
     log "server_exit=$rc"
   fi
-  if [ -n "${WORKSPACE:-}" ]; then
-    rm -f "$WORKSPACE/myai-read-check.txt" "$WORKSPACE/myai-rg-check.txt"
+  if [ -n "$AGENT_WORKSPACE" ]; then
+    rm -f -- "$AGENT_WORKSPACE/myai-read-check.txt" "$AGENT_WORKSPACE/myai-rg-check.txt"
+    rmdir -- "$AGENT_WORKSPACE" 2>/dev/null || log "agent_workspace_not_empty"
   fi
 }
 trap cleanup EXIT
@@ -626,10 +628,10 @@ fi
 if [ "${MYAI_CHECK:-0}" = "agent" ]; then
   "$RG" --version >/dev/null 2>&1 || fail "RIPGREP_FAILED"
   log "ripgrep_ready"
-  printf 'hello, world!\n' > "$WORKSPACE/myai-read-check.txt"
-  printf 'alpha\nrg-needle-7c21\nomega\n' > "$WORKSPACE/myai-rg-check.txt"
-  cd "$WORKSPACE"
-  export PWD="$WORKSPACE"
+  AGENT_WORKSPACE="$(mktemp -d "$ROOT/myai-smoke.XXXXXXXX")" || fail "AGENT_WORKSPACE_FAILED"
+  cd "$AGENT_WORKSPACE"
+  printf 'hello, world!\n' > myai-read-check.txt
+  printf 'alpha\nrg-needle-7c21\nomega\n' > myai-rg-check.txt
   log "opencode_agent_start"
   run_agent_check() {
     local tool="$1" prompt="$2" rc=0
