@@ -193,7 +193,7 @@ def run_opencode(
     label: str = "opencode",
 ) -> list[dict]:
     command = [str(opencode), "run", "--pure", "--auto", "--format", "json",
-               "--model", "llama.cpp/local-smoke-model"]
+               "--model", "llama.cpp/local-smoke-model", "--title", f"myai-smoke-{label}"]
     if os.environ.get("MYAI_DEBUG"):
         command.extend(("--print-logs", "--log-level", "DEBUG"))
     command.append(prompt)

@@ -148,26 +148,61 @@ def run_ui_task(url: str, workspace: Path, timeout: int, output: Path) -> dict:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
+        base = url.rstrip("/")
+
+        def session_post(request) -> str:
+            if request.method != "POST" or not request.url.startswith(base + "/"):
+                return ""
+            path = urllib.parse.urlsplit(request.url).path
+            if re.fullmatch(r"/(?:api/)?session/?", path):
+                return "create"
+            if re.fullmatch(r"/(?:api/)?session/[^/]+/(?:prompt_async|prompt)/?", path):
+                return "prompt"
+            return ""
+
+        def log_post(request, event: str) -> None:
+            action = session_post(request)
+            if action:
+                print(f"web_ui_post={action} event={event} elapsed_s={time.monotonic() - started:.3f}", flush=True)
+
+        page.on("request", lambda req: log_post(req, "sent"))
+        page.on("response", lambda res: log_post(res.request, f"http_{res.status}"))
+        page.on("requestfailed", lambda req: log_post(req, f"failed:{req.failure}"))
         try:
             stage = "goto_session"
             print(f"web_ui_stage={stage}", flush=True)
             directory = base64.urlsafe_b64encode(str(workspace).encode("utf-8")).decode("ascii").rstrip("=")
             session_url = f"{url.rstrip('/')}/{directory}/session"
-            page.goto(session_url, wait_until="domcontentloaded", timeout=60000)
+            # OpenCode can hide the agent selector. Observe the workspace's own bootstrap request.
+            def workspace_agents(response) -> bool:
+                parsed = urllib.parse.urlsplit(response.url)
+                if not response.url.startswith(base + "/") or parsed.path not in ("/agent", "/api/agent"):
+                    return False
+                directories = urllib.parse.parse_qs(parsed.query).get("directory", [])
+                return any(Path(directory) == workspace for directory in directories)
+
+            with page.expect_response(workspace_agents, timeout=60000) as agents:
+                page.goto(session_url, wait_until="domcontentloaded", timeout=60000)
+                stage = "wait_agent"
+                print(f"web_ui_stage={stage}", flush=True)
+            agent_response = agents.value
+            if not agent_response.ok or not any(a.get("name") == "build" for a in agent_response.json()):
+                raise RuntimeError(f"Build agent unavailable (HTTP {agent_response.status})")
             stage = "wait_prompt"
             print(f"web_ui_stage={stage}", flush=True)
             prompt_input = page.locator('[data-component="prompt-input"]')
             prompt_input.wait_for(state="visible", timeout=120000)
+            # The editor can render before OpenCode has selected a model and agent.
+            stage = "wait_model"
+            print(f"web_ui_stage={stage}", flush=True)
+            page.locator('[data-action="prompt-model"]').filter(has_text="MyAI-9B").wait_for(timeout=60000)
             prompt_input.click()
             prompt_input.fill(task["prompt"])
             stage = "submit_prompt"
             print(f"web_ui_stage={stage}", flush=True)
             submit = page.locator('[data-action="prompt-submit"]')
             with page.expect_response(
-                lambda response: response.request.method == "POST"
-                and response.url.startswith(url.rstrip("/") + "/")
-                and re.fullmatch(r"/(?:api/)?session/[^/]+/(?:prompt_async|prompt)",
-                                 urllib.parse.urlsplit(response.url).path),
+                lambda response: session_post(response.request) == "prompt",
                 timeout=60000,
             ) as submitted:
                 submit.click(timeout=30000)
@@ -188,6 +223,8 @@ def run_ui_task(url: str, workspace: Path, timeout: int, output: Path) -> dict:
             print(f"web_ui_done wall_ms={wall_ms}", flush=True)
         except Exception as exc:
             elapsed = time.monotonic() - started
+            for error in errors[-5:]:
+                print(f"web_ui_pageerror={error[:500]}", flush=True)
             try:
                 page.screenshot(path=str(failure_screenshot), full_page=True)
             except Exception:
