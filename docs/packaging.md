@@ -122,9 +122,30 @@ The launcher probes CPU, available DRAM and GPU memory before starting llama.cpp
 - Each platform release carries both GPU and CPU llama.cpp runtimes: Linux/Windows include `llama-cuda` + `llama-cpu`; macOS includes `llama-metal` (used with CPU fallback).
 - The launcher probes the GPU backend first (CUDA on Linux/Windows, Metal on macOS). It tries GPU when an NVIDIA GPU with at least 8 GiB free VRAM is available; `-ngl auto --fit on` enables mixed CPU/GPU offload.
 - A single NVIDIA GPU with the most free VRAM is selected when it meets the model minimum; `CUDA_VISIBLE_DEVICES` restricts llama.cpp to that GPU.
-- Linux CUDA 12.8 requires glibc 2.38+. Older systems log `cuda_unavailable` and fall back to the bundled CPU runtime.
+- Linux package CI and release builds compile llama.cpp with CUDA 12.8 inside an Ubuntu 22.04 devel container; the bundled runtime supports glibc 2.35+. Older systems log `cuda_unavailable` and fall back to the bundled CPU runtime.
 - If GPU startup fails or the GPU cannot be used, the launcher retries with the CPU runtime (`-ngl 0 --fit off`).
-- The Linux CUDA 12.8 and Windows CUDA 12.4 llama.cpp artifacts include separately pinned `cudart` archives and SHA256 values in `packaging/manifest.json`.
+- The Windows CUDA 12.4 artifacts and Linux CPU artifact remain pinned in `packaging/manifest.json`; Linux package CI and release workflows compile the CUDA runtime from the same pinned llama.cpp `b11418` source on Ubuntu 22.04.
+
+## CUDA Architecture Policy
+
+The Linux release build pins the CUDA architecture list explicitly instead of inheriting llama.cpp's upstream defaults. It keeps the upstream native targets and drops only the Maxwell/Pascal/Volta PTX targets:
+
+```cmake
+-DCMAKE_CUDA_ARCHITECTURES="75-virtual;80-virtual;86-real;89-real;90-virtual;120a-real"
+```
+
+| Target | GPU family | Build form | Policy |
+|---|---|---|---|
+| SM 86 | Ampere consumer, including RTX 3060 | Native cubin | Primary target |
+| SM 89 | Ada, RTX 40 | Native cubin | Supported |
+| SM 120a | Blackwell, RTX 50 | Native cubin | Supported |
+| SM 75 | Turing, RTX 20 / some GTX 16 | PTX, JIT at first use | Best effort |
+| SM 80 | Ampere datacenter, A100 | PTX, JIT at first use | Best effort |
+| SM 90 | Hopper, H100/H200 | PTX, JIT at first use | Best effort |
+
+Maxwell (SM 50), Pascal (SM 61) and Volta (SM 70) are intentionally omitted. The 9B Q4_K_M weights are about 5.38 GiB; with q8_0 KV, 8 GiB is only a minimum attempt threshold and 12 GiB is the practical target for longer contexts. Maxwell and Pascal have no suitable modern consumer target with enough VRAM and expose weak FP16/no tensor-core capability; Volta is datacenter-only for this product. These GPUs can still use the bundled CPU runtime.
+
+Native cubins are limited to SM 86/89/120a to control build time and package size. Older supported generations remain available through PTX, with a first-use JIT cost. Compiling only SM 86 would make the release smaller, but would drop native support for RTX 40/50, so it is not used.
 
 ## Current Status
 
@@ -146,5 +167,5 @@ Still pending:
 
 - macOS launcher runtime verification
 - Windows full interactive TUI/Desktop verification beyond automated agent smoke
-- CUDA runtime verification on a host with glibc 2.38+
+- CUDA runtime verification on a host with glibc 2.35+
 - Optional OpenCode Desktop packaging, see `docs/desktop.md`

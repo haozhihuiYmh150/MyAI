@@ -286,7 +286,7 @@ if [ -n "$LLAMA_GPU" ]; then
       CUDA_OK=1
       if [ "$(uname -s)" = "Linux" ]; then
         GLIBC="$(ldd --version 2>/dev/null | head -1 | grep -oE '[0-9]+\.[0-9]+$' || true)"
-        if [ -n "$GLIBC" ] && ! awk -v v="$GLIBC" 'BEGIN{split(v,a,"."); exit !(a[1]>2 || (a[1]==2 && a[2]>=38))}'; then
+        if [ -n "$GLIBC" ] && ! awk -v v="$GLIBC" 'BEGIN{split(v,a,"."); exit !(a[1]>2 || (a[1]==2 && a[2]>=35))}'; then
           CUDA_OK=0
         fi
       fi

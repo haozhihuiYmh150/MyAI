@@ -6,7 +6,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIN_RAM_GB="${MYAI_PREFLIGHT_MIN_RAM_GB:-7}"
 MIN_DISK_GB="${MYAI_PREFLIGHT_MIN_DISK_GB:-10}"
 MIN_VRAM_GB="${MYAI_PREFLIGHT_MIN_VRAM_GB:-8}"
-MIN_GLIBC="2.38"
+MIN_GLIBC="2.35"
 
 REPORT=""
 append() {
@@ -102,7 +102,7 @@ fi
 GLIBC="$(ldd --version 2>/dev/null | head -n 1 | grep -oE '[0-9]+\.[0-9]+$' || true)"
 GLIBC_OK=1
 if [ -n "$GLIBC" ]; then
-  if awk -v v="$GLIBC" 'BEGIN{split(v,a,"."); exit !(a[1]>2 || (a[1]==2 && a[2]>=38))}'; then
+  if awk -v v="$GLIBC" 'BEGIN{split(v,a,"."); exit !(a[1]>2 || (a[1]==2 && a[2]>=35))}'; then
     append "Linux glibc: ${GLIBC}（CUDA 版本要求 >= ${MIN_GLIBC}，满足）PASS"
   else
     GLIBC_OK=0

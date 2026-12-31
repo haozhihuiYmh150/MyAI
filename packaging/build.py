@@ -333,14 +333,24 @@ def build(args: argparse.Namespace) -> Path:
 
         backends = manifest["llama_cpp"]["platforms"][platform]
         split_binary = None
+        local_gpu_archive = args.llama_gpu_archive.resolve() if args.llama_gpu_archive else None
+        local_gpu_cudart = args.llama_gpu_cudart_archive.resolve() if args.llama_gpu_cudart_archive else None
+        if bool(local_gpu_archive) != bool(local_gpu_cudart):
+            raise ValueError("Both --llama-gpu-archive and --llama-gpu-cudart-archive are required")
+        if local_gpu_archive and "gpu" not in backends:
+            raise ValueError("Local GPU archive supplied for a platform without a GPU backend")
 
         def prepare_llama(artifact_key: str, dirname: str) -> Path:
             info = manifest["llama_cpp"]["artifacts"][artifact_key]
             destination = runtime_dir / dirname
             destination.mkdir(parents=True, exist_ok=True)
-            extract(fetch(info, cache_dir), destination)
-            if info.get("cudart"):
-                extract(fetch(info["cudart"], cache_dir), destination)
+            if local_gpu_archive and artifact_key == backends.get("gpu"):
+                extract(local_gpu_archive, destination)
+                extract(local_gpu_cudart, destination)
+            else:
+                extract(fetch(info, cache_dir), destination)
+                if info.get("cudart"):
+                    extract(fetch(info["cudart"], cache_dir), destination)
             server = find_binary(destination, "llama-server")
             split = find_binary(destination, "llama-gguf-split")
             if os.name != "nt":
@@ -473,6 +483,8 @@ def main() -> int:
     parser.add_argument("--model", default=next(iter(manifest["models"])))
     parser.add_argument("--cache-dir", default=str(repo / "packaging/cache"))
     parser.add_argument("--dist-dir", default=str(repo / "dist"))
+    parser.add_argument("--llama-gpu-archive", type=Path, default=None)
+    parser.add_argument("--llama-gpu-cudart-archive", type=Path, default=None)
     build(parser.parse_args())
     return 0
 

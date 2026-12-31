@@ -42,7 +42,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Build Ubuntu 22.04 CUDA runtime
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          docker run --rm \
+            -v "$PWD:/workspace" \
+            -w /workspace \
+            nvidia/cuda:12.8.2-devel-ubuntu22.04 \
+            bash packaging/build_llama_ubuntu22.sh llama-runtime
       - name: Build flat offline release directory
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python packaging/build.py --target ${{ matrix.target }} --model ${{ matrix.model }} \
+            --llama-gpu-archive llama-runtime/llama-b11418-bin-ubuntu-22.04-cuda-12.8-x64.tar.gz \
+            --llama-gpu-cudart-archive llama-runtime/cudart-llama-b11418-bin-ubuntu-22.04-cuda-12.8-x64.tar.gz
+      - name: Build flat offline release directory
+        if: runner.os == 'Windows'
         run: python packaging/build.py --target ${{ matrix.target }} --model ${{ matrix.model }}
       - name: Verify flat release and OpenCode read/rg smoke
         if: runner.os == 'Linux'
