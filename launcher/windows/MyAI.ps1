@@ -41,8 +41,14 @@ function Test-AgentTool([string]$prompt, [string]$tool, [string]$expected) {
     $agentArgs = @("run", "--pure", "--auto", "--format", "json", "--model", "llama.cpp/$Alias")
     if ($env:MYAI_DEBUG) { $agentArgs += @("--print-logs", "--log-level", "DEBUG") }
     $agentArgs += $prompt
-    & $Opencode.FullName @agentArgs 1> $stdoutPath 2> $stderrPath
-    $exitCode = $LASTEXITCODE
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        & $Opencode.FullName @agentArgs 1> $stdoutPath 2> $stderrPath
+        $exitCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousErrorAction
+    }
     $elapsed = (Get-Ms) - $started
     $output = @(Get-Content -LiteralPath $stdoutPath -ErrorAction SilentlyContinue)
     $jsonCount = 0
@@ -693,8 +699,13 @@ try {
         }
     }
 } catch {
+    $FailureMessage = [string]$_.Exception.Message
+    $FailureType = $_.Exception.GetType().FullName
     Log "error=LAUNCH_FAILED"
-    [System.IO.File]::WriteAllText((Join-Path $Session "error.json"), '{"code":"LAUNCH_FAILED"}', $Utf8)
+    Log "launch_error_type=$FailureType"
+    Log "launch_error=$FailureMessage"
+    $Failure = [ordered]@{ code = "LAUNCH_FAILED"; error_type = $FailureType; message = $FailureMessage }
+    [System.IO.File]::WriteAllText((Join-Path $Session "error.json"), ($Failure | ConvertTo-Json -Compress), $Utf8)
     $ExitCode = 1
 } finally {
     if ($Workspace) {
