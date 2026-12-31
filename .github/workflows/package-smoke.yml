@@ -56,6 +56,7 @@ jobs:
         shell: bash
         env:
           MYAI_CHECK: "agent"
+          MYAI_DEBUG: "1"
           MYAI_MIN_DRAM_GB: "8"
           MYAI_THREADS: "2"
           MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
@@ -81,6 +82,7 @@ jobs:
         shell: powershell
         env:
           MYAI_CHECK: "agent"
+          MYAI_DEBUG: "1"
           MYAI_MIN_DRAM_GB: "8"
           MYAI_THREADS: "2"
           MYAI_RUNTIME_DIR: ${{ runner.temp }}\myai-runtime
@@ -153,9 +155,14 @@ jobs:
             extracted/logs/**/versions.json
             extracted/logs/**/launcher.log
             extracted/logs/**/error.json
+            extracted/logs/**/opencode-*
+            extracted/logs/**/llama-server*
+            ${{ runner.temp }}/myai-runtime/**/llama-server*.log
             office-smoke.json
             web-smoke.json
             web-smoke.png
+            web-smoke-failure.png
+            web-smoke-diagnostics/**
           if-no-files-found: ignore
 
   publish-benchmark:

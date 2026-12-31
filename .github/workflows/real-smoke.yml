@@ -39,6 +39,8 @@ jobs:
         with:
           python-version: "3.12"
       - name: Check 9B inference and OpenCode read tool
+        env:
+          MYAI_DEBUG: "1"
         run: python tests/real_smoke.py --target ${{ matrix.target }} --available-models ornith-9b-q4 --ngl 0 --kv-cache-type q8_0
       - name: Upload diagnostic session
         if: always()
@@ -52,4 +54,6 @@ jobs:
             logs/**/launcher.log
             logs/**/error.json
             logs/**/performance.json
+            logs/**/llama-server.log
+            logs/**/opencode-*
           if-no-files-found: ignore

@@ -34,18 +34,73 @@ function Find-One([string]$directory, [string]$name) {
 }
 
 function Test-AgentTool([string]$prompt, [string]$tool, [string]$expected) {
-    $output = @(& $Opencode.FullName run --pure --auto --format json --model "llama.cpp/$Alias" $prompt 2>$null)
-    if ($LASTEXITCODE -ne 0) { return $false }
+    $stdoutPath = Join-Path $Session "opencode-$tool.stdout.log"
+    $stderrPath = Join-Path $Session "opencode-$tool.stderr.log"
+    $summaryPath = Join-Path $Session "opencode-$tool.summary.json"
+    $started = Get-Ms
+    $agentArgs = @("run", "--pure", "--auto", "--format", "json", "--model", "llama.cpp/$Alias")
+    if ($env:MYAI_DEBUG) { $agentArgs += @("--print-logs", "--log-level", "DEBUG") }
+    $agentArgs += $prompt
+    & $Opencode.FullName @agentArgs 1> $stdoutPath 2> $stderrPath
+    $exitCode = $LASTEXITCODE
+    $elapsed = (Get-Ms) - $started
+    $output = @(Get-Content -LiteralPath $stdoutPath -ErrorAction SilentlyContinue)
+    $jsonCount = 0
+    $toolCount = 0
+    $completedCount = 0
+    $matched = $false
+    $toolStatuses = @()
     foreach ($line in $output) {
         if ($line -notmatch '^\s*\{') { continue }
         try { $event = $line | ConvertFrom-Json } catch { continue }
+        $jsonCount += 1
         if ($event.type -ne "tool_use") { continue }
+        $toolCount += 1
         $part = $event.part
+        if ($null -ne $part -and $null -ne $part.state) {
+            $toolStatuses += "$($part.tool):$($part.state.status)"
+        } else {
+            $toolStatuses += "unknown"
+        }
         if ($null -eq $part -or $part.tool -ne $tool -or $null -eq $part.state) { continue }
         if ($part.state.status -ne "completed") { continue }
-        if (([string]$part.state.output).Contains($expected)) { return $true }
+        $completedCount += 1
+        if (([string]$part.state.output).Contains($expected)) { $matched = $true; break }
     }
-    return $false
+    $reason = "ok"
+    if ($exitCode -ne 0) { $reason = "exit_code_$exitCode" }
+    elseif (-not $matched -and $completedCount -eq 0) { $reason = "tool_not_completed" }
+    elseif (-not $matched) { $reason = "tool_output_mismatch" }
+    $stdoutBytes = if (Test-Path $stdoutPath) { (Get-Item -LiteralPath $stdoutPath).Length } else { 0 }
+    $stderrBytes = if (Test-Path $stderrPath) { (Get-Item -LiteralPath $stderrPath).Length } else { 0 }
+    $stdoutTail = ""
+    if ($stdoutBytes -gt 0) {
+        $stdoutLines = @(Get-Content -LiteralPath $stdoutPath -ErrorAction SilentlyContinue | Select-Object -Last 20)
+        $stdoutTail = $stdoutLines -join "`n"
+    }
+    $stderrTail = ""
+    if ($stderrBytes -gt 0) {
+        $stderrLines = @(Get-Content -LiteralPath $stderrPath -ErrorAction SilentlyContinue | Select-Object -Last 20)
+        $stderrTail = $stderrLines -join "`n"
+    }
+    $summary = [ordered]@{
+        tool = $tool
+        exit_code = $exitCode
+        elapsed_ms = $elapsed
+        json_events = $jsonCount
+        tool_events = $toolCount
+        tool_statuses = $toolStatuses
+        completed_matching_tool_events = $completedCount
+        matched = $matched
+        reason = $reason
+        stdout_bytes = $stdoutBytes
+        stderr_bytes = $stderrBytes
+        stdout_tail = $stdoutTail
+        stderr_tail = $stderrTail
+    }
+    [System.IO.File]::WriteAllText($summaryPath, ($summary | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
+    Log "agent_tool_result tool=$tool exit_code=$exitCode elapsed_ms=$elapsed json_events=$jsonCount tool_events=$toolCount matched=$matched reason=$reason"
+    return $matched
 }
 function Set-LlamaLibPath([System.IO.FileInfo]$llama) {
     $llamaDir = Split-Path -Parent $llama.FullName
@@ -652,5 +707,13 @@ try {
     }
     $ServerExit = if ($Process) { $Process.ExitCode } else { 0 }
     Log "server_exit=$ServerExit"
+    if ($RuntimeRoot) {
+        foreach ($LogName in @("llama-server.log", "llama-server.err.log")) {
+            $LogSource = Join-Path $RuntimeRoot $LogName
+            if (Test-Path -LiteralPath $LogSource) {
+                Copy-Item -LiteralPath $LogSource -Destination (Join-Path $Session $LogName) -Force -ErrorAction SilentlyContinue
+            }
+        }
+    }
 }
 exit $ExitCode

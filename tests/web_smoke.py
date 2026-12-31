@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -98,18 +99,23 @@ def run_api_tasks(base_url: str, workspace: Path, timeout: int) -> list[dict]:
     directory = urllib.parse.quote(str(workspace))
     results = []
     for task in agent_bench.TASKS:
+        print(f"web_api_task_start name={task['name']}", flush=True)
         session = http_json("POST", f"{base_url}/session?directory={directory}", {"title": task["name"]})
         session_id = session["id"]
         started = time.monotonic()
-        response = http_json(
-            "POST",
-            f"{base_url}/session/{session_id}/message?directory={directory}",
-            {
-                "model": {"providerID": "llama.cpp", "modelID": "local-bench-model"},
-                "parts": [{"type": "text", "text": task["prompt"]}],
-            },
-            timeout=timeout,
-        )
+        try:
+            response = http_json(
+                "POST",
+                f"{base_url}/session/{session_id}/message?directory={directory}",
+                {
+                    "model": {"providerID": "llama.cpp", "modelID": "local-bench-model"},
+                    "parts": [{"type": "text", "text": task["prompt"]}],
+                },
+                timeout=timeout,
+            )
+        except Exception as exc:
+            elapsed = time.monotonic() - started
+            raise RuntimeError(f"API task {task['name']} failed after {elapsed:.3f}s: {exc!r}") from exc
         wall_ms = int((time.monotonic() - started) * 1000)
         text, tools = task_parts(response or {})
         correct = all(value in text for value in task["must"])
@@ -120,6 +126,7 @@ def run_api_tasks(base_url: str, workspace: Path, timeout: int) -> list[dict]:
             "tools": sorted(set(tools)),
             "text_chars": len(text),
         })
+        print(f"web_api_task_done name={task['name']} wall_ms={wall_ms} correct={correct}", flush=True)
     return results
 
 
@@ -131,27 +138,48 @@ def run_ui_task(url: str, workspace: Path, timeout: int, output: Path) -> dict:
 
     task = agent_bench.TASKS[0]
     screenshot = output.with_suffix(".png")
+    failure_screenshot = output.with_name(output.stem + "-failure.png")
     started = time.monotonic()
+    stage = "launch"
+    print(f"web_ui_stage={stage}", flush=True)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors: list[str] = []
         page.on("pageerror", lambda error: errors.append(str(error)))
-        directory = base64.urlsafe_b64encode(str(workspace).encode("utf-8")).decode("ascii").rstrip("=")
-        session_url = f"{url.rstrip('/')}/{directory}/session"
-        page.goto(session_url, wait_until="domcontentloaded", timeout=60000)
-        prompt_input = page.locator('[data-component="prompt-input"]')
-        prompt_input.wait_for(state="visible", timeout=120000)
-        prompt_input.click()
-        prompt_input.fill(task["prompt"])
-        page.keyboard.press("Enter")
-        page.get_by_text("def main", exact=False).first.wait_for(
-            state="visible",
-            timeout=timeout * 1000,
-        )
-        wall_ms = int((time.monotonic() - started) * 1000)
-        page.screenshot(path=str(screenshot), full_page=True)
-        browser.close()
+        try:
+            stage = "goto_session"
+            print(f"web_ui_stage={stage}", flush=True)
+            directory = base64.urlsafe_b64encode(str(workspace).encode("utf-8")).decode("ascii").rstrip("=")
+            session_url = f"{url.rstrip('/')}/{directory}/session"
+            page.goto(session_url, wait_until="domcontentloaded", timeout=60000)
+            stage = "wait_prompt"
+            print(f"web_ui_stage={stage}", flush=True)
+            prompt_input = page.locator('[data-component="prompt-input"]')
+            prompt_input.wait_for(state="visible", timeout=120000)
+            prompt_input.click()
+            prompt_input.fill(task["prompt"])
+            page.keyboard.press("Enter")
+            stage = "wait_response"
+            print(f"web_ui_stage={stage}", flush=True)
+            page.get_by_text("def main", exact=False).first.wait_for(
+                state="visible",
+                timeout=timeout * 1000,
+            )
+            stage = "screenshot"
+            print(f"web_ui_stage={stage}", flush=True)
+            wall_ms = int((time.monotonic() - started) * 1000)
+            page.screenshot(path=str(screenshot), full_page=True)
+            print(f"web_ui_done wall_ms={wall_ms}", flush=True)
+        except Exception as exc:
+            elapsed = time.monotonic() - started
+            try:
+                page.screenshot(path=str(failure_screenshot), full_page=True)
+            except Exception:
+                pass
+            raise RuntimeError(f"UI task failed at stage={stage} after {elapsed:.3f}s: {exc!r}") from exc
+        finally:
+            browser.close()
     return {
         "name": task["name"],
         "wall_ms": wall_ms,
@@ -200,6 +228,10 @@ def main() -> int:
             pass
 
     output = Path(args.output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    diagnostics = output.parent / "web-smoke-diagnostics"
+    shutil.rmtree(diagnostics, ignore_errors=True)
+    diagnostics.mkdir(parents=True)
     result = {
         "schema": 1,
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -210,6 +242,9 @@ def main() -> int:
         "tasks": [],
         "ui": None,
     }
+    phase = "init"
+    started = time.monotonic()
+    print(f"web_smoke_diagnostics={diagnostics}", flush=True)
     try:
         for mode in (("api",) if args.mode == "api" else ("ui",) if args.mode == "ui" else ("api", "ui")):
             with tempfile.TemporaryDirectory(prefix="myai-web-smoke-", ignore_cleanup_errors=True) as temporary:
@@ -225,6 +260,8 @@ def main() -> int:
                 sampler = None
                 web_process = None
                 try:
+                    phase = f"{mode}:start_server"
+                    print(f"web_smoke_phase={phase}", flush=True)
                     llama_process, sampler, _, context = agent_bench.start_server(
                         server=server_path,
                         model=info["model"],
@@ -237,11 +274,15 @@ def main() -> int:
                         spec_type=info["spec_type"],
                         spec_n=info["spec_n"],
                         port=port,
+                        log_path=diagnostics / f"llama-server-{mode}.log",
                     )
                     # Rewrite workspace config with the actual llama port.
+                    phase = f"{mode}:write_workspace"
                     agent_bench.write_workspace(root, port, context)
                     env = agent_bench.opencode_environment(root, info["runtime_root"])
-                    web_log = root / "opencode-web.log"
+                    web_log = diagnostics / f"opencode-web-{mode}.log"
+                    phase = f"{mode}:start_web"
+                    print(f"web_smoke_phase={phase}", flush=True)
                     with web_log.open("wb") as log_handle:
                         web_process = subprocess.Popen(
                             [
@@ -254,12 +295,15 @@ def main() -> int:
                             stderr=subprocess.STDOUT,
                         )
                     base_url = f"http://127.0.0.1:{web_port}"
+                    phase = f"{mode}:wait_web"
                     wait_opencode_web(web_process, base_url, args.web_timeout)
                     if mode == "api":
+                        phase = f"{mode}:api_tasks"
                         api_tasks = run_api_tasks(base_url, workspace, args.task_timeout)
                         result["api_tasks"] = api_tasks
                         result["tasks"] = api_tasks
                     else:
+                        phase = f"{mode}:ui_task"
                         ui_task = run_ui_task(base_url, workspace, args.task_timeout, output)
                         result["ui"] = ui_task
                         result["tasks"] = [*(result.get("api_tasks") or []), ui_task]
@@ -268,10 +312,25 @@ def main() -> int:
                         stop_process(web_process)
                     stop_process(llama_process, sampler)
     except Exception as exc:
-        print(f"web smoke failed: {exc}", file=sys.stderr, flush=True)
+        result["failure"] = {
+            "phase": phase,
+            "elapsed_seconds": round(time.monotonic() - started, 3),
+            "error_type": type(exc).__name__,
+            "error": str(exc),
+            "traceback": traceback.format_exc(),
+        }
+        output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        traceback.print_exc()
+        print(f"web smoke failed in phase={phase} after {result['failure']['elapsed_seconds']}s: {exc}", file=sys.stderr, flush=True)
+        for log_path in sorted(diagnostics.glob("*.log")):
+            try:
+                text = log_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if text:
+                print(f"--- {log_path.name} tail ---\n{text[-4000:]}", file=sys.stderr, flush=True)
         return 1
 
-    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(result, indent=2), flush=True)
     if any(not task.get("correct") for task in result.get("tasks") or []):

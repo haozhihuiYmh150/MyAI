@@ -14,6 +14,7 @@ import sys
 import tarfile
 import tempfile
 import time
+import traceback
 import uuid
 import urllib.request
 import zipfile
@@ -175,25 +176,59 @@ def write_opencode_workspace(root: Path, port: int, context: int) -> Path:
     return workspace
 
 
-def run_opencode(opencode: Path, workspace: Path, env: dict[str, str], prompt: str, timeout: int = 1200) -> list[dict]:
+def write_text(path: Path, content: str | bytes | None) -> None:
+    if isinstance(content, bytes):
+        path.write_bytes(content)
+    else:
+        path.write_text(content or "", encoding="utf-8", errors="replace")
+
+
+def run_opencode(
+    opencode: Path,
+    workspace: Path,
+    env: dict[str, str],
+    prompt: str,
+    timeout: int = 1200,
+    session: Path | None = None,
+    label: str = "opencode",
+) -> list[dict]:
     command = [str(opencode), "run", "--pure", "--auto", "--format", "json",
                "--model", "llama.cpp/local-smoke-model"]
     if os.environ.get("MYAI_DEBUG"):
         command.extend(("--print-logs", "--log-level", "DEBUG"))
     command.append(prompt)
-    result = subprocess.run(
-        command,
-        cwd=workspace,
-        env={**env, "PWD": str(workspace)},
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    started = time.monotonic()
+    try:
+        result = subprocess.run(
+            command,
+            cwd=workspace,
+            env={**env, "PWD": str(workspace)},
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as error:
+        elapsed = time.monotonic() - started
+        if session is not None:
+            write_text(session / f"{label}-timeout.stdout.log", error.stdout)
+            write_text(session / f"{label}-timeout.stderr.log", error.stderr)
+        out = error.stdout.decode("utf-8", "replace") if isinstance(error.stdout, bytes) else (error.stdout or "")
+        err = error.stderr.decode("utf-8", "replace") if isinstance(error.stderr, bytes) else (error.stderr or "")
+        print(f"OPENCODE_{label.upper()}_TIMEOUT wall_s={elapsed:.3f} timeout_s={timeout}", file=sys.stderr, flush=True)
+        if out:
+            print(f"OPENCODE_{label.upper()}_PARTIAL_STDOUT=" + out[-4000:], file=sys.stderr, flush=True)
+        if err:
+            print(f"OPENCODE_{label.upper()}_STDERR=" + err[-4000:], file=sys.stderr, flush=True)
+        raise TimeoutError(f"OpenCode {label} timed out after {timeout}s") from error
+    elapsed = time.monotonic() - started
+    if session is not None:
+        write_text(session / f"{label}.stdout.log", result.stdout)
+        write_text(session / f"{label}.stderr.log", result.stderr)
     if result.returncode != 0:
-        if os.environ.get("MYAI_DEBUG"):
-            print("OPENCODE_STDOUT=" + result.stdout[-4000:], file=sys.stderr)
-            print("OPENCODE_STDERR=" + result.stderr[-4000:], file=sys.stderr)
-        raise RuntimeError(f"OpenCode run failed (exit {result.returncode})")
+        print(f"OPENCODE_{label.upper()}_EXIT={result.returncode} wall_s={elapsed:.3f}", file=sys.stderr, flush=True)
+        print(f"OPENCODE_{label.upper()}_STDOUT=" + result.stdout[-4000:], file=sys.stderr, flush=True)
+        print(f"OPENCODE_{label.upper()}_STDERR=" + result.stderr[-4000:], file=sys.stderr, flush=True)
+        raise RuntimeError(f"OpenCode {label} failed (exit {result.returncode})")
     events = []
     for line in result.stdout.splitlines():
         line = line.strip()
@@ -204,7 +239,7 @@ def run_opencode(opencode: Path, workspace: Path, env: dict[str, str], prompt: s
         except json.JSONDecodeError:
             continue
     if any(event.get("type") == "error" for event in events):
-        raise RuntimeError("OpenCode emitted an error event")
+        raise RuntimeError(f"OpenCode {label} emitted an error event")
     return events
 
 
@@ -373,15 +408,19 @@ def main(session: Path) -> int:
             if cudart_dirs:
                 key = "PATH" if os.name == "nt" else "LD_LIBRARY_PATH"
                 env[key] = os.pathsep.join([*(str(d) for d in cudart_dirs), env.get(key, "")]).strip(os.pathsep)
-        server_log = root / "llama-server.log"
-        server_output = server_log.open("wb") if os.environ.get("MYAI_DEBUG") else subprocess.DEVNULL
+        server_log = session / "llama-server.log"
+        server_output = server_log.open("wb")
         kv_args = [] if args.kv_cache_type == "f16" else ["-ctk", args.kv_cache_type, "-ctv", args.kv_cache_type]
-        process = subprocess.Popen(
-            [str(server), "-m", str(model), "--alias", "local-smoke-model", "-c", "0", "-np", "1",
-             "-ngl", str(ngl), "-t", str(limits["threads"]), *kv_args, *spec_args,
-             "--host", "127.0.0.1", "--port", str(port)],
-            cwd=server.parent, env=env, stdout=server_output, stderr=subprocess.STDOUT,
-        )
+        try:
+            process = subprocess.Popen(
+                [str(server), "-m", str(model), "--alias", "local-smoke-model", "-c", "0", "-np", "1",
+                 "-ngl", str(ngl), "-t", str(limits["threads"]), *kv_args, *spec_args,
+                 "--host", "127.0.0.1", "--port", str(port)],
+                cwd=server.parent, env=env, stdout=server_output, stderr=subprocess.STDOUT,
+            )
+        except Exception:
+            server_output.close()
+            raise
         try:
             base_url = f"http://127.0.0.1:{port}"
             wait_until_ready(base_url, process)
@@ -464,6 +503,8 @@ def main(session: Path) -> int:
                 message_events = run_opencode(
                     opencode, workspace, env,
                     "Reply with exactly the word BANANA and nothing else.",
+                    session=session,
+                    label="message",
                 )
             except Exception:
                 if os.environ.get("MYAI_DEBUG"):
@@ -502,6 +543,8 @@ def main(session: Path) -> int:
                 opencode, workspace, env,
                 f"Use the read tool to read {FIXTURE_NAME} in the current directory. "
                 "Then reply with exactly the file content and nothing else.",
+                session=session,
+                label="tool",
             )
             tool_wall = time.perf_counter() - stage_started
             stage("opencode_tool", stage_started)
@@ -565,13 +608,24 @@ def run() -> int:
         return main(session)
     except Exception as error:
         code = "TIMEOUT" if isinstance(error, (TimeoutError, subprocess.TimeoutExpired)) else "SMOKE_FAILED"
-        if os.environ.get("MYAI_DEBUG"):
-            print(f"error={type(error).__name__}: {error}", file=sys.stderr)
+        traceback.print_exc()
+        print(f"error={type(error).__name__}: {error}", file=sys.stderr, flush=True)
         print(code, file=sys.stderr)
         try:
-            (session / "error.json").write_text(json.dumps({"code": code}), encoding="utf-8")
+            (session / "error.json").write_text(json.dumps({
+                "code": code,
+                "error_type": type(error).__name__,
+                "message": str(error),
+            }, indent=2) + "\n", encoding="utf-8")
         except OSError:
             print("LOG_WRITE_FAILED", file=sys.stderr)
+        for log_path in sorted(session.glob("*.log")):
+            try:
+                text = log_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if text:
+                print(f"--- {log_path.name} tail ---\n{text[-4000:]}", file=sys.stderr, flush=True)
         return 1
 
 

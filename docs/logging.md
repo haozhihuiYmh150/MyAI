@@ -43,7 +43,7 @@ Each launch records:
 5. Backend startup, health check and exit code.
 6. OpenCode startup, provider status and exit code.
 
-Raw `llama-server` and OpenCode output is not written into the shareable session by default. A future trace mode must be explicit, opt-in and warn that it may contain sensitive data.
+Raw `llama-server` and OpenCode output is not written into the shareable session by default. CI smoke tests set `MYAI_DEBUG=1` for synthetic runs so the job artifact includes raw logs and failure details.
 
 ## Retention and Collection
 
@@ -64,4 +64,4 @@ On failure, the launcher must:
 
 ## CI
 
-GitHub Actions writes the target hardware report and selected model to the job summary. It uploads only the allow-listed diagnostic files with `if: always()`. CI runs use synthetic test prompts and no user data.
+GitHub Actions writes the target hardware report and selected model to the job summary. It uploads the allow-listed diagnostic files, failed smoke-test reports, and opt-in raw logs with `if: always()`. CI runs use synthetic test prompts and no user data.

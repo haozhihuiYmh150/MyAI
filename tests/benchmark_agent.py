@@ -186,6 +186,7 @@ def start_server(
     spec_type: str | None,
     spec_n: str,
     port: int,
+    log_path: Path | None = None,
 ):
     ngl = "auto" if backend == "gpu" else "0"
     fit = "on" if backend == "gpu" else "off"
@@ -205,15 +206,34 @@ def start_server(
         env["CUDA_VISIBLE_DEVICES"] = str(gpu_index)
     elif backend == "cpu":
         env.pop("CUDA_VISIBLE_DEVICES", None)
-    log_file = tempfile.NamedTemporaryFile(prefix="myai-agent-bench-", suffix=".log", delete=False)
+    if log_path is not None:
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        log_path.write_bytes(b"")
+        log_file_path = log_path
+        log_handle = log_file_path.open("wb")
+        log_path.with_suffix(".command.json").write_text(json.dumps({
+            "command": cmd,
+            "cwd": str(server.parent),
+            "backend": backend,
+            "threads": threads,
+            "context": 0,
+            "fit": fit,
+            "kv_cache_type": kv_type,
+            "spec_type": spec_type,
+            "spec_n": spec_n,
+        }, indent=2) + "\n", encoding="utf-8")
+    else:
+        log_file = tempfile.NamedTemporaryFile(prefix="myai-agent-bench-", suffix=".log", delete=False)
+        log_file_path = Path(log_file.name)
+        log_handle = log_file
     process = subprocess.Popen(
         cmd,
         cwd=str(server.parent),
         env=env,
-        stdout=log_file,
+        stdout=log_handle,
         stderr=subprocess.STDOUT,
     )
-    log_file.close()
+    log_handle.close()
     sampler = bench.ResourceSampler(process.pid, gpu_index if backend == "gpu" else None)
     sampler.start()
     try:
@@ -237,6 +257,11 @@ def start_server(
         context = (props.get("default_generation_settings") or {}).get("n_ctx")
         if not isinstance(context, int) or context <= 0:
             raise RuntimeError("llama-server returned invalid context")
+        if log_path is not None:
+            command_path = log_path.with_suffix(".command.json")
+            metadata = json.loads(command_path.read_text(encoding="utf-8"))
+            metadata["context"] = context
+            command_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         return process, sampler, server_ready_ms, context
     except Exception:
         sampler.stop()
@@ -247,8 +272,8 @@ def start_server(
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait()
-        log_file_path = Path(log_file.name)
-        log_file_path.unlink(missing_ok=True)
+        if log_path is None:
+            log_file_path.unlink(missing_ok=True)
         raise
 
 
