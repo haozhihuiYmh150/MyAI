@@ -43,6 +43,7 @@ jobs:
       - name: Check 9B inference and OpenCode read tool
         env:
           MYAI_DEBUG: "1"
+          MYAI_CONTEXT: "65536"
         run: python tests/real_smoke.py --target ${{ matrix.target }} --available-models ornith-9b-q4 --ngl 0 --kv-cache-type q8_0
       - name: Upload diagnostic session
         if: always()

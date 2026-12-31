@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "launcher"))
 from hardware import report, runtime_limits, select_model
+from myai_context import choose_context, read_model_context
 
 FIXTURE_NAME = "notes-4f7c.txt"
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / FIXTURE_NAME
@@ -413,9 +414,10 @@ def main(session: Path) -> int:
         server_log = session / "llama-server.log"
         server_output = server_log.open("wb")
         kv_args = [] if args.kv_cache_type == "f16" else ["-ctk", args.kv_cache_type, "-ctv", args.kv_cache_type]
+        context_limit = choose_context(read_model_context(model), override=os.environ.get("MYAI_CONTEXT"))
         try:
             process = subprocess.Popen(
-                [str(server), "-m", str(model), "--alias", "local-smoke-model", "-c", "0", "-np", "1",
+                [str(server), "-m", str(model), "--alias", "local-smoke-model", "-c", str(context_limit), "-np", "1",
                  "-ngl", str(ngl), "-t", str(limits["threads"]), *kv_args, *spec_args,
                  "--host", "127.0.0.1", "--port", str(port)],
                 cwd=server.parent, env=env, stdout=server_output, stderr=subprocess.STDOUT,

@@ -66,6 +66,7 @@ jobs:
         env:
           MYAI_CHECK: "agent"
           MYAI_DEBUG: "1"
+          MYAI_CONTEXT: "65536"
           MYAI_MIN_DRAM_GB: "8"
           MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
         run: |
@@ -90,6 +91,7 @@ jobs:
         env:
           MYAI_CHECK: "agent"
           MYAI_DEBUG: "1"
+          MYAI_CONTEXT: "65536"
           MYAI_MIN_DRAM_GB: "8"
           MYAI_RUNTIME_DIR: ${{ runner.temp }}\myai-runtime
         run: |

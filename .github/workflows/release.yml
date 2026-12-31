@@ -27,6 +27,7 @@ jobs:
         shell: powershell
         env:
           MYAI_CHECK: "agent"
+          MYAI_CONTEXT: "65536"
           MYAI_MIN_DRAM_GB: "8"
           MYAI_RUNTIME_DIR: ${{ runner.temp }}\myai-runtime
         run: |
@@ -77,6 +78,7 @@ jobs:
         shell: bash
         env:
           MYAI_CHECK: "agent"
+          MYAI_CONTEXT: "65536"
           MYAI_MIN_DRAM_GB: "8"
           MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
         run: |

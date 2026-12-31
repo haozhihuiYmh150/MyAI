@@ -14,7 +14,9 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "launcher"))
 import benchmark as bench
+from myai_context import choose_context, read_model_context
 
 FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "callchain"
 TASKS = [
@@ -190,8 +192,9 @@ def start_server(
 ):
     ngl = "auto" if backend == "gpu" else "0"
     fit = "on" if backend == "gpu" else "off"
+    context_limit = choose_context(read_model_context(model), override=os.environ.get("MYAI_CONTEXT"))
     cmd = [
-        str(server), "-m", str(model), "--alias", alias, "-c", "0", "-np", "1",
+        str(server), "-m", str(model), "--alias", alias, "-c", str(context_limit), "-np", "1",
         "-ngl", ngl, "--fit", fit, "-t", str(threads),
     ]
     if kv_type and kv_type != "f16":
@@ -216,7 +219,7 @@ def start_server(
             "cwd": str(server.parent),
             "backend": backend,
             "threads": threads,
-            "context": 0,
+            "context": context_limit,
             "fit": fit,
             "kv_cache_type": kv_type,
             "spec_type": spec_type,

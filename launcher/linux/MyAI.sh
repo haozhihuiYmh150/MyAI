@@ -142,7 +142,7 @@ log "workspace_source=$WORKSPACE_SOURCE"
 : "${MYAI_MODEL_FILENAME:?missing runtime.env}"
 ALIAS="${MYAI_MODEL_ALIAS:-myai-ornith-9b-q4}"
 MIN_DRAM="${ENV_MIN_DRAM:-${MYAI_MIN_DRAM_GB:-16}}"
-CPU_MIN_DRAM="${ENV_MIN_DRAM:-${ENV_CPU_MIN_DRAM:-${MYAI_CPU_MIN_DRAM_GB:-$MIN_DRAM}}}"
+CPU_MIN_DRAM="${ENV_CPU_MIN_DRAM:-${MYAI_CPU_MIN_DRAM_GB:-${ENV_MIN_DRAM:-$MIN_DRAM}}}"
 MIN_VRAM="${ENV_MIN_VRAM:-${MYAI_MIN_VRAM_GB:-8}}"
 KV_TYPE="${ENV_KV:-${MYAI_KV_CACHE_TYPE:-}}"
 SPEC_TYPE="${MYAI_SPEC_TYPE:-}"
@@ -431,6 +431,14 @@ stop_web_ui() {
   if [ -n "${WEB_PID:-}" ]; then
     if kill -0 "$WEB_PID" 2>/dev/null; then
       kill "$WEB_PID" 2>/dev/null || true
+      local tries=0
+      while kill -0 "$WEB_PID" 2>/dev/null && [ "$tries" -lt 50 ]; do
+        sleep 0.1 2>/dev/null || sleep 1
+        tries=$((tries + 1))
+      done
+      if kill -0 "$WEB_PID" 2>/dev/null; then
+        kill -9 "$WEB_PID" 2>/dev/null || true
+      fi
     fi
     wait "$WEB_PID" 2>/dev/null || true
     WEB_PID=""
