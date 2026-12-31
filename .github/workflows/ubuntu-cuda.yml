@@ -1,0 +1,60 @@
+name: Publish Ubuntu CUDA Runtime
+
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: New runtime revision (r1, r2, ...)
+        required: true
+        default: r1
+
+permissions:
+  contents: write
+
+concurrency: ubuntu-cuda-${{ inputs.revision }}
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    env:
+      TAG: runtime-b11418-ubuntu22-cuda12.8-${{ inputs.revision }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require an unused runtime version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^runtime-b11418-ubuntu22-cuda12\.8-r[1-9][0-9]*$ ]]
+          existing=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$TAG" <<< "$existing"; then
+            echo "::error::$TAG already exists. Choose a new revision."
+            exit 1
+          fi
+      - name: Build and check Ubuntu 22.04 CUDA runtime
+        run: |
+          fingerprint=$(python3 packaging/cuda_fingerprint.py)
+          echo "BUILD_FINGERPRINT=$fingerprint" >> "$GITHUB_ENV"
+          docker run --rm -v "$PWD:/workspace" -w /workspace \
+            "$(<packaging/ubuntu-cuda.image)" \
+            bash packaging/build_llama_ubuntu22.sh llama-runtime
+      - name: Publish runtime and print package lock
+        working-directory: llama-runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check SHA256SUMS
+          lock="$RUNNER_TEMP/ubuntu-cuda.lock"
+          { echo "$TAG"; echo "build_fingerprint=$BUILD_FINGERPRINT"; cat SHA256SUMS; } > "$lock"
+          gh release create "$TAG" *.tar.gz SHA256SUMS "$lock" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title "$TAG" \
+            --notes "MyAI runtime dependency. Build scripts: $GITHUB_SHA."
+          {
+            echo 'Copy these lines into `packaging/ubuntu-cuda.lock`:'
+            echo '```'
+            cat "$lock"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
