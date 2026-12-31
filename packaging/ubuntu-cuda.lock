@@ -1,0 +1,4 @@
+runtime-b11418-ubuntu22-cuda12.8-r1
+build_fingerprint=fadc0760856a54d4148342a3ab0c941c434dd0531232cbbceef78dec7820482c
+aef53b61a3cd886d6b2f4554591b57eceb239500cecd84d5c4d867672e34bd07  llama-b11418-bin-ubuntu-22.04-cuda-12.8-x64.tar.gz
+59a63cfdce4f72235d511c67325b16a3a6bd83938520f9bba43181d0da6b5f2b  cudart-llama-b11418-bin-ubuntu-22.04-cuda-12.8-x64.tar.gz

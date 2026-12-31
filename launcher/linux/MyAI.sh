@@ -623,23 +623,30 @@ if [ "${MYAI_CHECK:-0}" = "agent" ]; then
   cd "$WORKSPACE"
   export PWD="$WORKSPACE"
   log "opencode_agent_start"
+  run_agent_check() {
+    local tool="$1" prompt="$2" rc=0
+    local -a args=(run --pure --auto --format json --model "llama.cpp/$ALIAS" --title "myai-smoke-$tool")
+    log "agent_tool_start tool=$tool"
+    if [ -n "${MYAI_DEBUG:-}" ]; then
+      free -m >&2 || true
+      "$OPENCODE" "${args[@]}" --print-logs --log-level DEBUG "$prompt" \
+        > "$SESSION/opencode-$tool.stdout.log" 2> >(tee "$SESSION/opencode-$tool.stderr.log" >&2) || rc=$?
+      output="$(<"$SESSION/opencode-$tool.stdout.log")"
+    else
+      output="$("$OPENCODE" "${args[@]}" "$prompt" 2>/dev/null)" || rc=$?
+    fi
+    log "agent_tool_result tool=$tool exit_code=$rc"
+    return "$rc"
+  }
   AGENT_READ_START_MS="$(now_ms)"
-  set +e
-  output="$("$OPENCODE" run --pure --auto --format json --model "llama.cpp/$ALIAS" "Use the read tool to read myai-read-check.txt in the current directory. Then reply with exactly the file content and nothing else." 2>/dev/null)"
-  rc=$?
-  set -e
-  [ "$rc" -eq 0 ] || fail "OPENCODE_READ_FAILED"
+  run_agent_check read "Use the read tool to read myai-read-check.txt in the current directory. Then reply with exactly the file content and nothing else." || fail "OPENCODE_READ_FAILED"
   if ! printf '%s\n' "$output" | grep -E '"type"[[:space:]]*:[[:space:]]*"tool_use"' | grep -E '"tool"[[:space:]]*:[[:space:]]*"read"' | grep -E '"status"[[:space:]]*:[[:space:]]*"completed"' | grep -F 'hello, world!' >/dev/null; then
     fail "OPENCODE_READ_FAILED"
   fi
   log "opencode_read_ok"
   log "bench_opencode_read_ms=$(( $(now_ms) - AGENT_READ_START_MS ))"
   AGENT_GREP_START_MS="$(now_ms)"
-  set +e
-  output="$("$OPENCODE" run --pure --auto --format json --model "llama.cpp/$ALIAS" "Use the grep tool to search for rg-needle-7c21 in the current directory. Then reply with the matching file name and line text and nothing else." 2>/dev/null)"
-  rc=$?
-  set -e
-  [ "$rc" -eq 0 ] || fail "OPENCODE_RG_FAILED"
+  run_agent_check grep "Use the grep tool to search for rg-needle-7c21 in the current directory. Then reply with the matching file name and line text and nothing else." || fail "OPENCODE_RG_FAILED"
   if ! printf '%s\n' "$output" | grep -E '"type"[[:space:]]*:[[:space:]]*"tool_use"' | grep -E '"tool"[[:space:]]*:[[:space:]]*"grep"' | grep -E '"status"[[:space:]]*:[[:space:]]*"completed"' | grep -F 'rg-needle-7c21' >/dev/null; then
     fail "OPENCODE_RG_FAILED"
   fi

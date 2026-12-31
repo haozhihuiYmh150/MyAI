@@ -17,6 +17,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Runner hardware
+        run: python tests/ci_runner.py
       - name: Render local benchmark section
         run: python tests/render_local_benchmark.py
       - name: Commit README update

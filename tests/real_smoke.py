@@ -326,6 +326,8 @@ def main(session: Path) -> int:
     if gguf.get("spec_type"):
         spec_args = ["--spec-type", gguf["spec_type"], "--spec-draft-n-max", str(gguf.get("spec_draft_n_max", 3))]
     limits = runtime_limits(hardware, gguf)
+    if os.environ.get("MYAI_THREADS"):
+        limits["threads"] = int(os.environ["MYAI_THREADS"])
     ngl = (0 if cpu_mode else limits["gpu_layers"]) if args.ngl is None else args.ngl
     (session / "selection.json").write_text(json.dumps({
         "available_models": sorted(available_models),

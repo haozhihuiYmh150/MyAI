@@ -95,7 +95,7 @@ def base_env(log_root: Path) -> dict[str, str]:
     workspace = (log_root.parent / (log_root.name + "-workspace")).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
     env["MYAI_MIN_DRAM_GB"] = "8"
-    env["MYAI_THREADS"] = "2"
+    env.setdefault("MYAI_THREADS", "2")
     env["MYAI_LOG_ROOT"] = str(log_root)
     env["MYAI_WORKSPACE"] = str(workspace)
     env["MYAI_FORCE_INTERACTIVE"] = "1"

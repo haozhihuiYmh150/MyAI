@@ -24,6 +24,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Runner hardware
+        run: python3 tests/ci_runner.py
       - name: Require an unused runtime version
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,7 +42,7 @@ jobs:
           echo "BUILD_FINGERPRINT=$fingerprint" >> "$GITHUB_ENV"
           docker run --rm -v "$PWD:/workspace" -w /workspace \
             "$(<packaging/ubuntu-cuda.image)" \
-            bash packaging/build_llama_ubuntu22.sh llama-runtime
+            bash -c 'echo "CUDA build parallelism: -j$(nproc)"; exec bash packaging/build_llama_ubuntu22.sh llama-runtime'
       - name: Publish runtime and print package lock
         working-directory: llama-runtime
         env:

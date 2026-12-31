@@ -112,6 +112,16 @@ The first package uses one fixed model. There is no model downloader or model se
 - A release must identify the exact source commit, dependency versions and model revision.
 - A package update must not silently replace the model or runtime.
 
+## Ubuntu CUDA runtime releases
+
+Offline CI, DFlash CI and the Linux product release all use `bash packaging/package_ubuntu.sh` (optionally `--model ornith-9b-q4-dflash`). It downloads two assets with `gh` and checks both against the committed `packaging/ubuntu-cuda.lock` before packaging. Missing assets or a bad lock stop the build. Keep old runtime releases for rebuilding older tags.
+
+1. For the first rollout, land `.github/workflows/ubuntu-cuda.yml` on `main` **before** switching the consumers. Run **Publish Ubuntu CUDA Runtime** on `main` with revision `r1`. This builds in the Ubuntu 22.04 CUDA 12.8 container and checks glibc. The dependency is a prerelease (`runtime-b11418-ubuntu22-cuda12.8-r1`), separate from the latest product release.
+2. Copy the four lines from the successful workflow summary (tag, `build_fingerprint` and two SHA256 entries) into `packaging/ubuntu-cuda.lock`. Commit it with the consumer changes. Use the summary from the build, not a checksum fetched alongside the downloads.
+3. Run both smoke workflows on that commit before tagging a product release. To change build flags or refresh the runtime, publish a new revision (`r2`, etc.) and update the lock. Existing tags are never overwritten. A llama.cpp or CUDA version change also requires updating the tag and filename checks.
+
+Before downloading, all three consumers compare `python3 packaging/cuda_fingerprint.py` with the lock. The fingerprint covers the manifest's llama.cpp version, pinned AMD64 CUDA image, full build script (including source commit, CMake flags, SM targets and CCCL) and glibc checker. Even comment changes in those scripts require a new revision. Model and launcher changes do not. A mismatch stops packaging; only manual dispatch builds a new runtime. The fingerprint identifies the recipe, not live apt repository versions. Archive hashes pin the actual binaries.
+
 ## Runtime Resource Budget
 
 The launcher probes CPU, available DRAM and GPU memory before starting llama.cpp. It reserves headroom instead of letting llama.cpp consume every resource:
@@ -122,9 +132,9 @@ The launcher probes CPU, available DRAM and GPU memory before starting llama.cpp
 - Each platform release carries both GPU and CPU llama.cpp runtimes: Linux/Windows include `llama-cuda` + `llama-cpu`; macOS includes `llama-metal` (used with CPU fallback).
 - The launcher probes the GPU backend first (CUDA on Linux/Windows, Metal on macOS). It tries GPU when an NVIDIA GPU with at least 8 GiB free VRAM is available; `-ngl auto --fit on` enables mixed CPU/GPU offload.
 - A single NVIDIA GPU with the most free VRAM is selected when it meets the model minimum; `CUDA_VISIBLE_DEVICES` restricts llama.cpp to that GPU.
-- Linux package CI and release builds compile llama.cpp with CUDA 12.8 inside an Ubuntu 22.04 devel container; the bundled runtime supports glibc 2.35+. Older systems log `cuda_unavailable` and fall back to the bundled CPU runtime.
+- The bundled Linux CUDA runtime supports glibc 2.35+. Older systems log `cuda_unavailable` and fall back to the bundled CPU runtime.
 - If GPU startup fails or the GPU cannot be used, the launcher retries with the CPU runtime (`-ngl 0 --fit off`).
-- The Windows CUDA 12.4 artifacts and Linux CPU artifact remain pinned in `packaging/manifest.json`; Linux package CI and release workflows compile the CUDA runtime from the same pinned llama.cpp `b11418` source on Ubuntu 22.04.
+- The Windows CUDA 12.4 artifacts and Linux CPU artifact remain pinned in `packaging/manifest.json`; the independent Linux CUDA build uses the same pinned llama.cpp `b11418` source.
 
 ## CUDA Architecture Policy
 

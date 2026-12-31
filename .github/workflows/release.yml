@@ -19,6 +19,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Runner hardware
+        run: python tests/ci_runner.py
       - name: Build flat release
         run: python packaging/build.py --target windows-x64-cpu
       - name: Verify flat release and OpenCode read/rg smoke
@@ -56,30 +58,7 @@ jobs:
             extracted/logs/**/error.json
           if-no-files-found: ignore
 
-  build-ubuntu-cuda:
-    if: endsWith(github.ref_name, '-linux-x64')
-    runs-on: ubuntu-22.04
-    timeout-minutes: 120
-    container: nvidia/cuda:12.8.2-devel-ubuntu22.04
-    steps:
-      - name: Install git
-        run: |
-          apt-get update
-          apt-get install -y --no-install-recommends ca-certificates git
-      - uses: actions/checkout@v4
-      - name: Build llama.cpp Ubuntu 22.04 CUDA runtime
-        run: bash packaging/build_llama_ubuntu22.sh llama-runtime
-      - name: Upload Ubuntu 22.04 CUDA runtime
-        uses: actions/upload-artifact@v4
-        with:
-          name: llama-ubuntu22.04-cuda-12.8
-          path: |
-            llama-runtime/*.tar.gz
-            llama-runtime/SHA256SUMS
-          if-no-files-found: error
-
   linux:
-    needs: build-ubuntu-cuda
     if: endsWith(github.ref_name, '-linux-x64')
     runs-on: ubuntu-22.04
     timeout-minutes: 90
@@ -88,16 +67,12 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Download Ubuntu 22.04 CUDA runtime
-        uses: actions/download-artifact@v4
-        with:
-          name: llama-ubuntu22.04-cuda-12.8
-          path: llama-runtime
-      - name: Build flat release
-        run: |
-          python packaging/build.py --target ubuntu-x64 \
-            --llama-gpu-archive llama-runtime/llama-b11418-bin-ubuntu-22.04-cuda-12.8-x64.tar.gz \
-            --llama-gpu-cudart-archive llama-runtime/cudart-llama-b11418-bin-ubuntu-22.04-cuda-12.8-x64.tar.gz
+      - name: Runner hardware
+        run: python tests/ci_runner.py
+      - name: Build flat release with pinned CUDA runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/package_ubuntu.sh
       - name: Verify flat release and OpenCode read/rg smoke
         shell: bash
         env:
