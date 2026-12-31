@@ -38,7 +38,8 @@ function Test-AgentTool([string]$prompt, [string]$tool, [string]$expected) {
     $stderrPath = Join-Path $Session "opencode-$tool.stderr.log"
     $summaryPath = Join-Path $Session "opencode-$tool.summary.json"
     $started = Get-Ms
-    $agentArgs = @("run", "--pure", "--auto", "--format", "json", "--model", "llama.cpp/$Alias")
+    # A fixed title skips the extra title inference on the single smoke-test slot.
+    $agentArgs = @("run", "--pure", "--auto", "--format", "json", "--model", "llama.cpp/$Alias", "--title", "myai-smoke-$tool")
     if ($env:MYAI_DEBUG) { $agentArgs += @("--print-logs", "--log-level", "DEBUG") }
     $agentArgs += $prompt
     $previousErrorAction = $ErrorActionPreference
@@ -106,7 +107,7 @@ function Test-AgentTool([string]$prompt, [string]$tool, [string]$expected) {
     }
     [System.IO.File]::WriteAllText($summaryPath, ($summary | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
     Log "agent_tool_result tool=$tool exit_code=$exitCode elapsed_ms=$elapsed json_events=$jsonCount tool_events=$toolCount matched=$matched reason=$reason"
-    return $matched
+    return ($exitCode -eq 0 -and $matched)
 }
 function Set-LlamaLibPath([System.IO.FileInfo]$llama) {
     $llamaDir = Split-Path -Parent $llama.FullName

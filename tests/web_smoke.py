@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -159,7 +160,21 @@ def run_ui_task(url: str, workspace: Path, timeout: int, output: Path) -> dict:
             prompt_input.wait_for(state="visible", timeout=120000)
             prompt_input.click()
             prompt_input.fill(task["prompt"])
-            page.keyboard.press("Enter")
+            stage = "submit_prompt"
+            print(f"web_ui_stage={stage}", flush=True)
+            submit = page.locator('[data-action="prompt-submit"]')
+            with page.expect_response(
+                lambda response: response.request.method == "POST"
+                and response.url.startswith(url.rstrip("/") + "/")
+                and re.fullmatch(r"/(?:api/)?session/[^/]+/(?:prompt_async|prompt)",
+                                 urllib.parse.urlsplit(response.url).path),
+                timeout=60000,
+            ) as submitted:
+                submit.click(timeout=30000)
+            response = submitted.value
+            if not response.ok:
+                raise RuntimeError(f"Prompt submission returned HTTP {response.status}")
+            print(f"web_ui_submitted status={response.status}", flush=True)
             stage = "wait_response"
             print(f"web_ui_stage={stage}", flush=True)
             page.get_by_text("def main", exact=False).first.wait_for(
