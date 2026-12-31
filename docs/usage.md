@@ -18,7 +18,9 @@ Windows 使用弹窗显示结果。Linux 下载 `MyAI-check-env.desktop` 与 `My
 
 ## Web GUI、回退与退出
 
-默认启动模式是 `MYAI_UI=auto`：Launcher 会在 `127.0.0.1` 上启动 `opencode web`，打开浏览器里的 OpenCode Web 界面；如果当前环境没有可用桌面/浏览器，或 Web 服务启动失败，会自动回退到终端 TUI。可用环境变量强制模式：
+**Windows 仅支持 Web**，忽略 `MYAI_UI`。如果浏览器没有自动打开，请复制启动窗口中的 `http://127.0.0.1:端口/` 到浏览器。Web 服务启动失败时，启动器会报错退出；可查看 `logs` 下本次启动的 `launcher.log` 和 `opencode-web.err.log`。
+
+**Linux 默认优先 Web**，没有图形环境、缺少 `xdg-open` 或 Web 服务启动失败时自动回退到终端 TUI。以下选项仅适用于 Linux：
 
 - `MYAI_UI=cli`：直接进入终端 TUI。
 - `MYAI_UI=web`：只启动 Web，启动失败直接报错，方便诊断或测试。
@@ -54,6 +56,6 @@ Windows 的 `MyAI.bat` 需要同目录的 `MyAI.ps1`。Linux 桌面若没有「�
 
 启动器的诊断日志记录硬件、版本、校验和启停状态，不记录提问、模型回答、文档内容、密钥或完整路径。OpenCode 会话历史与启动器日志是两回事，详见[日志说明](logging.md)。
 
-Linux 和 Windows 的 CI 分别覆盖标准包和 DFlash 包的构建、CPU 启动、OpenCode `read` / `grep` 工具调用、23 种语言的 OpenTUI 解析器预置，以及内置 Office Python 的 `.xlsx`/`.docx`/CSV/SQLite 读写自检。Linux CI 还会用 Playwright 验证 OpenCode Web API 与界面，并用 `tests/launcher_ui_smoke.py` 验证启动器优先启动 Web、Web 启动失败回退 CLI、无图形环境跳过 Web 的分支以及工作区选择结果保存；Windows CI 用 `tests/launcher_windows_smoke.py` 验证工作区配置、Web 优先启动和 Web 启动失败回退 CLI。`main` 分支的标准包测试还会生成[性能报告](../README.md#性能实测)。这些检查不能证明特定显卡的 CUDA 性能、GPU 失败回退在所有机器上都有效，或 Windows 交互界面长期稳定。
+Linux 和 Windows CI 覆盖标准包和 DFlash 包的构建、CPU 启动及 OpenCode `read` / `grep` 工具调用。标准包另测内置 Office Python、Web API 和 Playwright 浏览器交互。Linux 验证 Web 优先、终端回退和工作区选择；Windows 通过本地 HTTP API 检查工具调用历史，并验证 Web 启动失败时的错误退出、端口释放和工作区文件保护。特定显卡的 CUDA 推理仍需实机验证。
 
 macOS Metal 尚待真机验证。项目不承诺兼容任意模型和显卡，也不以扫描件 OCR 或复杂 Office 排版还原为目标。

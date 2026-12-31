@@ -169,6 +169,7 @@ def launcher_files(repo: Path, target: str) -> list[tuple[Path, Path]]:
     return [
         (repo / "launcher/windows/MyAI.bat", Path("MyAI.bat")),
         (repo / "launcher/windows/MyAI.ps1", Path("MyAI.ps1")),
+        (repo / "launcher/myai_web_check.py", Path("myai_web_check.py")),
         (repo / "launcher/windows/MyAI-check-env.bat", Path("MyAI-check-env.bat")),
         (repo / "launcher/windows/MyAI-check-env.ps1", Path("MyAI-check-env.ps1")),
         (repo / "launcher/windows/MyAI-set-workspace.bat", Path("MyAI-set-workspace.bat")),

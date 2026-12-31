@@ -33,82 +33,6 @@ function Find-One([string]$directory, [string]$name) {
     return Get-ChildItem -Path $directory -Recurse -File -Filter $name -ErrorAction SilentlyContinue | Select-Object -First 1
 }
 
-function Test-AgentTool([string]$prompt, [string]$tool, [string]$expected) {
-    $stdoutPath = Join-Path $Session "opencode-$tool.stdout.log"
-    $stderrPath = Join-Path $Session "opencode-$tool.stderr.log"
-    $summaryPath = Join-Path $Session "opencode-$tool.summary.json"
-    $started = Get-Ms
-    # A fixed title skips the extra title inference on the single smoke-test slot.
-    $agentArgs = @("run", "--pure", "--auto", "--format", "json", "--model", "llama.cpp/$Alias", "--title", "myai-smoke-$tool")
-    if ($env:MYAI_DEBUG) { $agentArgs += @("--print-logs", "--log-level", "DEBUG") }
-    $agentArgs += $prompt
-    $previousErrorAction = $ErrorActionPreference
-    $ErrorActionPreference = "Continue"
-    try {
-        & $Opencode.FullName @agentArgs 1> $stdoutPath 2> $stderrPath
-        $exitCode = $LASTEXITCODE
-    } finally {
-        $ErrorActionPreference = $previousErrorAction
-    }
-    $elapsed = (Get-Ms) - $started
-    $output = @(Get-Content -LiteralPath $stdoutPath -ErrorAction SilentlyContinue)
-    $jsonCount = 0
-    $toolCount = 0
-    $completedCount = 0
-    $matched = $false
-    $toolStatuses = @()
-    foreach ($line in $output) {
-        if ($line -notmatch '^\s*\{') { continue }
-        try { $event = $line | ConvertFrom-Json } catch { continue }
-        $jsonCount += 1
-        if ($event.type -ne "tool_use") { continue }
-        $toolCount += 1
-        $part = $event.part
-        if ($null -ne $part -and $null -ne $part.state) {
-            $toolStatuses += "$($part.tool):$($part.state.status)"
-        } else {
-            $toolStatuses += "unknown"
-        }
-        if ($null -eq $part -or $part.tool -ne $tool -or $null -eq $part.state) { continue }
-        if ($part.state.status -ne "completed") { continue }
-        $completedCount += 1
-        if (([string]$part.state.output).Contains($expected)) { $matched = $true; break }
-    }
-    $reason = "ok"
-    if ($exitCode -ne 0) { $reason = "exit_code_$exitCode" }
-    elseif (-not $matched -and $completedCount -eq 0) { $reason = "tool_not_completed" }
-    elseif (-not $matched) { $reason = "tool_output_mismatch" }
-    $stdoutBytes = if (Test-Path $stdoutPath) { (Get-Item -LiteralPath $stdoutPath).Length } else { 0 }
-    $stderrBytes = if (Test-Path $stderrPath) { (Get-Item -LiteralPath $stderrPath).Length } else { 0 }
-    $stdoutTail = ""
-    if ($stdoutBytes -gt 0) {
-        $stdoutLines = @(Get-Content -LiteralPath $stdoutPath -ErrorAction SilentlyContinue | Select-Object -Last 20)
-        $stdoutTail = $stdoutLines -join "`n"
-    }
-    $stderrTail = ""
-    if ($stderrBytes -gt 0) {
-        $stderrLines = @(Get-Content -LiteralPath $stderrPath -ErrorAction SilentlyContinue | Select-Object -Last 20)
-        $stderrTail = $stderrLines -join "`n"
-    }
-    $summary = [ordered]@{
-        tool = $tool
-        exit_code = $exitCode
-        elapsed_ms = $elapsed
-        json_events = $jsonCount
-        tool_events = $toolCount
-        tool_statuses = $toolStatuses
-        completed_matching_tool_events = $completedCount
-        matched = $matched
-        reason = $reason
-        stdout_bytes = $stdoutBytes
-        stderr_bytes = $stderrBytes
-        stdout_tail = $stdoutTail
-        stderr_tail = $stderrTail
-    }
-    [System.IO.File]::WriteAllText($summaryPath, ($summary | ConvertTo-Json -Depth 5), (New-Object System.Text.UTF8Encoding($false)))
-    Log "agent_tool_result tool=$tool exit_code=$exitCode elapsed_ms=$elapsed json_events=$jsonCount tool_events=$toolCount matched=$matched reason=$reason"
-    return ($exitCode -eq 0 -and $matched)
-}
 function Set-LlamaLibPath([System.IO.FileInfo]$llama) {
     $llamaDir = Split-Path -Parent $llama.FullName
     $dirs = @($llamaDir)
@@ -600,7 +524,11 @@ try {
         model = "llama.cpp/$Alias"
         small_model = "llama.cpp/$Alias"
         enabled_providers = @("llama.cpp")
-        permission = [ordered]@{ '*' = "ask"; read = "allow"; external_directory = "ask" }
+        permission = if ($env:MYAI_CHECK -eq "agent") {
+            [ordered]@{ '*' = "deny"; read = "allow"; grep = "allow"; external_directory = "deny" }
+        } else {
+            [ordered]@{ '*' = "ask"; read = "allow"; external_directory = "ask" }
+        }
     }
     $OpenCodeConfigDir = Join-Path $HomeDir ".config\opencode"
     New-Item -ItemType Directory -Force -Path $OpenCodeConfigDir | Out-Null
@@ -637,67 +565,21 @@ try {
         & $Rg.FullName --version | Out-Null
         if ($LASTEXITCODE -ne 0) { Fail "RIPGREP_FAILED" }
         Log "ripgrep_ready"
-        [System.IO.File]::WriteAllText((Join-Path $Workspace "myai-read-check.txt"), "hello, world!`n", $Utf8)
-        [System.IO.File]::WriteAllText((Join-Path $Workspace "myai-rg-check.txt"), "alpha`nrg-needle-7c21`nomega`n", $Utf8)
-        Push-Location $Workspace
-        try {
-            Log "opencode_agent_start"
-            $AgentReadStart = Get-Ms
-            if (-not (Test-AgentTool "Use the read tool to read myai-read-check.txt in the current directory. Then reply with exactly the file content and nothing else." "read" "hello, world!")) {
-                Fail "OPENCODE_READ_FAILED"
-            }
-            Log "opencode_read_ok"
-            Log "bench_opencode_read_ms=$((Get-Ms) - $AgentReadStart)"
-            $AgentGrepStart = Get-Ms
-            if (-not (Test-AgentTool "Use the grep tool to search for rg-needle-7c21 in the current directory. Then reply with the matching file name and line text and nothing else." "grep" "rg-needle-7c21")) {
-                Fail "OPENCODE_RG_FAILED"
-            }
-            Log "opencode_rg_ok"
-            Log "bench_opencode_grep_ms=$((Get-Ms) - $AgentGrepStart)"
-            Log "check_ok"
-        } finally {
-            Pop-Location
-        }
+        if (-not $OfficeReady) { Fail "OFFICE_PYTHON_MISSING" }
+        Log "opencode_agent_start"
+        & $OfficePython (Join-Path $Root "myai_web_check.py") $Opencode.FullName $Alias $Session | ForEach-Object { Log $_ }
+        if ($LASTEXITCODE -ne 0) { Fail "OPENCODE_WEB_AGENT_FAILED" }
+        Log "check_ok"
     } else {
-        $UiMode = if ($env:MYAI_UI) { $env:MYAI_UI.ToLowerInvariant() } else { "auto" }
-        $UsedWeb = $false
-        if ($UiMode -ne "cli") {
-            $webPort = if ($env:MYAI_WEB_PORT) { [int]$env:MYAI_WEB_PORT } else { Get-Random -Minimum 19000 -Maximum 19999 }
-            if ($UiMode -eq "web") {
-                if (-not (Start-WebUi $webPort)) { Fail "OPENCODE_WEB_FAILED" }
-                Log "ui_mode=web"
-                $WebProcess.WaitForExit()
-                $ExitCode = $WebProcess.ExitCode
-                Log "web_ui_exit=$ExitCode"
-                $WebProcess = $null
-                $UsedWeb = $true
-            } elseif ([Environment]::UserInteractive -or $env:MYAI_FORCE_INTERACTIVE -eq "1") {
-                if (Start-WebUi $webPort) {
-                    Log "ui_mode=web"
-                    $WebProcess.WaitForExit()
-                    $ExitCode = $WebProcess.ExitCode
-                    Log "web_ui_exit=$ExitCode"
-                    $WebProcess = $null
-                    $UsedWeb = $true
-                } else {
-                    Log "web_ui_fallback_cli"
-                }
-            } else {
-                Log "web_ui_skipped_no_gui"
-            }
+        $webPort = if ($env:MYAI_WEB_PORT) { [int]$env:MYAI_WEB_PORT } else { Get-Random -Minimum 19000 -Maximum 19999 }
+        if (-not (Start-WebUi $webPort)) {
+            Write-Host "MyAI Web could not start. See logs: $Session"
+            Fail "OPENCODE_WEB_FAILED"
         }
-        if (-not $UsedWeb) {
-            Log "ui_mode=cli"
-            Log "opencode_start"
-            Push-Location $Workspace
-            try {
-                & $Opencode.FullName
-                $ExitCode = $LASTEXITCODE
-            } finally {
-                Pop-Location
-            }
-            Log "opencode_exit=$ExitCode"
-        }
+        Log "ui_mode=web"
+        $WebProcess.WaitForExit()
+        $ExitCode = $WebProcess.ExitCode
+        Log "web_ui_exit=$ExitCode"
     }
 } catch {
     $FailureMessage = [string]$_.Exception.Message
@@ -705,13 +587,11 @@ try {
     Log "error=LAUNCH_FAILED"
     Log "launch_error_type=$FailureType"
     Log "launch_error=$FailureMessage"
+    Write-Host "MyAI could not start. See logs: $Session"
     $Failure = [ordered]@{ code = "LAUNCH_FAILED"; error_type = $FailureType; message = $FailureMessage }
     [System.IO.File]::WriteAllText((Join-Path $Session "error.json"), ($Failure | ConvertTo-Json -Compress), $Utf8)
     $ExitCode = 1
 } finally {
-    if ($Workspace) {
-        Remove-Item -Force -ErrorAction SilentlyContinue (Join-Path $Workspace "myai-read-check.txt"), (Join-Path $Workspace "myai-rg-check.txt")
-    }
     if ($WebProcess) { Stop-WebProcess }
     if ($Process -and -not $Process.HasExited) {
         Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue

@@ -169,13 +169,13 @@ Implemented:
 - GPU probe with `-ngl auto --fit on` mixed offload and CPU fallback
 - Compressed runtime archive with launcher auto-extraction to local cache
 - Linux/Windows CPU flat release build and one-click startup check
-- `MYAI_CHECK=agent`: packaged launcher runs OpenCode `read` and `grep` tool smoke tests
+- `MYAI_CHECK=agent`: Linux uses `opencode run`; Windows uses bundled Python and `opencode serve` on loopback to verify completed `read` and `grep` outputs from session history.
 - ripgrep 16.0.0 bundling; launchers add the extracted `rg` directory to `PATH`
 - OpenTUI tree-sitter parser bundling (23 common languages); launchers seed `$XDG_DATA_HOME/opentui/tree-sitter`
 
 Still pending:
 
 - macOS launcher runtime verification
-- Windows full interactive TUI/Desktop verification beyond automated agent smoke
+- Windows Web-only browser verification on a physical machine
 - CUDA runtime verification on a host with glibc 2.35+
 - Optional OpenCode Desktop packaging, see `docs/desktop.md`

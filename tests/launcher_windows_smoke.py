@@ -90,7 +90,7 @@ def wait_ports_free(ports: list[int], timeout: int) -> None:
 def base_env(log_root: Path) -> dict[str, str]:
     env = os.environ.copy()
     for key in list(env):
-        if key.startswith("MYAI_") and key != "MYAI_RUNTIME_DIR":
+        if key.startswith("MYAI_") and key not in ("MYAI_RUNTIME_DIR", "MYAI_THREADS"):
             env.pop(key, None)
     workspace = (log_root.parent / (log_root.name + "-workspace")).resolve()
     workspace.mkdir(parents=True, exist_ok=True)
@@ -99,7 +99,6 @@ def base_env(log_root: Path) -> dict[str, str]:
     env.setdefault("MYAI_THREADS", "2")
     env["MYAI_LOG_ROOT"] = str(log_root)
     env["MYAI_WORKSPACE"] = str(workspace)
-    env["MYAI_FORCE_INTERACTIVE"] = "1"
     return env
 
 
@@ -150,11 +149,14 @@ def run_auto_prefers_web(powershell: str, ps1: Path, package: Path, root: Path) 
     return {"case": "auto-prefers-web", "ok": True, "log": str(log)}
 
 
-def run_cli_fallback(powershell: str, ps1: Path, package: Path, root: Path) -> dict:
-    log_root = root / "cli-fallback-logs"
+def run_web_failure(powershell: str, ps1: Path, package: Path, root: Path) -> dict:
+    log_root = root / "web-failure-logs"
     llama_port, web_port = free_ports(2)
     env = base_env(log_root)
     env["MYAI_WEB_START_TIMEOUT"] = "0"
+    sentinels = [Path(env["MYAI_WORKSPACE"]) / name for name in ("myai-read-check.txt", "myai-rg-check.txt")]
+    for path in sentinels:
+        path.write_bytes(b"existing user data")
     env["MYAI_PORT"] = str(llama_port)
     env["MYAI_WEB_PORT"] = str(web_port)
     proc = subprocess.Popen(
@@ -162,18 +164,22 @@ def run_cli_fallback(powershell: str, ps1: Path, package: Path, root: Path) -> d
         cwd=str(package), env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
     try:
-        log = wait_for_log(proc, log_root, "ui_mode=cli", START_TIMEOUT)
+        log = wait_for_log(proc, log_root, "error=OPENCODE_WEB_FAILED", START_TIMEOUT)
+        if proc.wait(timeout=STOP_TIMEOUT) == 0:
+            raise RuntimeError("Launcher reported success after Web failure")
         text = read_log(log)
-        for needle in ("workspace_source=env", "web_ui_failed", "web_ui_fallback_cli", "ui_mode=cli"):
+        for needle in ("workspace_source=env", "web_ui_failed"):
             if needle not in text:
                 raise RuntimeError(f"{needle} missing from fallback launcher log:\n{text[-4000:]}")
-        if "web_ui_ready" in text:
-            raise RuntimeError(f"web unexpectedly became ready with timeout=0:\n{text[-4000:]}")
+        if "web_ui_ready" in text or "ui_mode=cli" in text or "web_ui_fallback_cli" in text:
+            raise RuntimeError(f"Unexpected UI after Web failure:\n{text[-4000:]}")
     finally:
-        stop_tree(proc)
-    assert_no_error(log_root)
+        if proc.poll() is None:
+            stop_tree(proc)
+    if any(path.read_bytes() != b"existing user data" for path in sentinels):
+        raise RuntimeError("Launcher changed existing workspace files")
     wait_ports_free([llama_port, web_port], PORT_RELEASE_TIMEOUT)
-    return {"case": "web-failure-fallback-cli", "ok": True, "log": str(log)}
+    return {"case": "web-failure-exits", "ok": True, "log": str(log)}
 
 
 def main() -> int:
@@ -196,7 +202,7 @@ def main() -> int:
     results = []
     with tempfile.TemporaryDirectory(prefix="myai-win-launcher-", ignore_cleanup_errors=True) as temporary:
         root = Path(temporary)
-        for case in (run_auto_prefers_web, run_cli_fallback):
+        for case in (run_auto_prefers_web, run_web_failure):
             print(f"== {case.__name__}", flush=True)
             result = case(powershell, ps1, package, root)
             results.append(result)

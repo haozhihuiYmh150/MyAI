@@ -193,6 +193,10 @@ def run_opencode(
     session: Path | None = None,
     label: str = "opencode",
 ) -> list[dict]:
+    if os.name == "nt":
+        from myai_web_check import run_web
+        return run_web(opencode, workspace, env, prompt, session=session or workspace,
+                       label=label, model="local-smoke-model", timeout=timeout)
     command = [str(opencode), "run", "--pure", "--auto", "--format", "json",
                "--model", "llama.cpp/local-smoke-model", "--title", f"myai-smoke-{label}"]
     if os.environ.get("MYAI_DEBUG"):

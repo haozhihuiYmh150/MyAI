@@ -136,7 +136,7 @@ jobs:
         env:
           MYAI_RUNTIME_DIR: ${{ runner.temp }}/myai-runtime
         run: python tests/launcher_ui_smoke.py --package extracted
-      - name: Verify Windows launcher web-first and CLI fallback
+      - name: Verify Windows Web-only launcher and failure cleanup
         if: runner.os == 'Windows'
         shell: powershell
         env:
