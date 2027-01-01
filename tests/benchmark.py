@@ -377,9 +377,12 @@ def run_once(
     ngl = "auto" if backend == "gpu" else "0"
     fit = "on" if backend == "gpu" else "off"
     cmd = [
-        str(server), "-m", str(model), "--alias", alias, "-c", "0", "-np", "1",
+        str(server), "-m", str(model), "--alias", alias, "-np", "1",
         "-ngl", ngl, "--fit", fit, "-t", str(threads),
     ]
+    # Match launcher GPU auto-fit: passing -c 0 can cause partial CPU offload.
+    if backend == "cpu":
+        cmd += ["-c", "0"]
     if kv_type and kv_type != "f16":
         cmd += ["-ctk", kv_type, "-ctv", kv_type]
     if spec_type:

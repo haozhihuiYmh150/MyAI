@@ -8,7 +8,9 @@
 
 **本地推理 · 无需订阅 · 离线可用 · 可复制到其他电脑**
 
-**[下载 MyAI（Windows / Linux x64）](https://github.com/haozhihuiYmh150/MyAI/releases)** · 标准版约 6.7 GB · [下载前检查](#下载前检查) · [性能实测](#性能实测) · [启动步骤](#下载与启动)
+**[下载 Ubuntu 22.04 x64 预发布版 RC1](https://github.com/haozhihuiYmh150/MyAI/releases/tag/v0.1.0-rc1-linux-x64)** · 约 6.7 GB · [下载前检查](#下载前检查) · [性能实测](#性能实测) · [启动步骤](#下载与启动)
+
+Windows 版尚未发布。[发布进度、TODO 与已知问题](docs/known-issues.md)
 
 <!-- 演示 GIF 放到 docs/demo.gif 后，取消下一行的注释。 -->
 <!-- ![启动 MyAI，搜索项目代码并给出修改建议](docs/demo.gif) -->
@@ -63,9 +65,9 @@
 
 1. 打开 [Releases](https://github.com/haozhihuiYmh150/MyAI/releases)，选择与你的系统对应的 `windows-x64` 或 `linux-x64` 版本，展开 **Assets**。
 2. 跳过 `Source code` 源码包和可选的 `MyAI-check-env` 预检脚本。**其余文件全部下载到同一个可写目录，保留原文件名，无需手动解压。** `MyAI-Examples.zip` 是可选演示数据包，按需下载即可。
-3. Windows 双击 `MyAI.bat`。Linux 确认来源可信后，右键 `MyAI.desktop` 选择「允许启动」再双击，或在目录中运行 `bash ./MyAI.sh`。如果浏览器没有自动打开，可手动访问启动窗口显示的本机地址。首次启动可用系统文件夹选择框指定工作区（取消则使用默认 `workspace/`），之后可用 `MyAI-set-workspace.bat` / `MyAI-set-workspace.desktop` 重新选择。
+3. Windows 双击 `MyAI.bat`。Linux 确认来源可信后，右键 `MyAI.desktop` 选择「允许启动」再双击，或在目录中运行 `bash ./MyAI.sh`。新版启动窗口会预填上次的工作区，并根据显存和可用模型推荐 MTP 或 DFlash，确认后点击「启动」。RC1 仍使用首次启动文件夹选择器。详见[启动说明](docs/usage.md)。
 
-首次启动会自动解压运行环境，需要额外磁盘空间。启动后默认打开 Local Web GUI，直接在浏览器里提问；无法启动 Web 时进入终端 TUI。换电脑时，可用 U 盘或共享目录复制同平台的发布文件。[包内容与迁移说明](docs/usage.md#包里有什么)
+首次启动会自动解压运行环境，需要额外磁盘空间。启动后默认打开浏览器。Web 服务启动失败时，Linux 默认回退到终端 TUI，Windows 会报错退出。换电脑时，可用 U 盘或共享目录复制同平台的发布文件。[包内容与迁移说明](docs/usage.md#包里有什么)
 
 ---
 

@@ -31,8 +31,6 @@ jobs:
         include:
           - os: ubuntu-22.04
             target: ubuntu-x64
-          - os: windows-2022
-            target: windows-x64-cpu
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

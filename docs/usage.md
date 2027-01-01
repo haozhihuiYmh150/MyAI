@@ -28,21 +28,23 @@ Windows 使用弹窗显示结果。Linux 下载 `MyAI-check-env.desktop` 与 `My
 
 Web 服务只监听本机 `127.0.0.1`。**关闭浏览器标签页不会停止后台服务**；需要退出时关闭启动它的终端窗口，或按 `Ctrl+C`。正常退出会由 Launcher 清理 `opencode web` 和 `llama-server`；强制杀进程可能留下后台进程。`MYAI_CHECK=web` 可用于只检查 Web 服务是否能启动后退出。
 
-## 选择工作区
+## 启动窗口：工作区和运行模式
 
-默认工作区是发布目录内的 `workspace/`。也可以用 `MYAI_WORKSPACE` 环境变量指定。普通用户不需要手写配置：在有图形环境的系统上首次启动时（未设置上述变量且没有 `config/workspace`），Launcher 会弹出系统文件夹选择框（Linux 使用 `zenity`、`kdialog` 或 `yad`，Windows 使用系统文件夹对话框），鼠标选择项目根目录后会保存到 `config/workspace`，以后直接使用；取消则使用默认 `workspace/`。没有图形环境、CI 或 `MYAI_CHECK` 诊断模式会跳过弹框。
+新版 Windows 和 Linux 桌面启动器每次启动都在一个窗口里显示工作区和本次推荐模式。首次预填发布目录内的 `workspace/`，可点「浏览」选择项目。点「启动」或按回车会保存目录到 `config/workspace`；关闭窗口或按 Esc 退出。RC1 仍使用旧版文件夹选择器。
 
-需要更换目录时，运行 `MyAI-set-workspace.sh`（Linux 桌面对应 `MyAI-set-workspace.desktop`）或双击 `MyAI-set-workspace.bat`（Windows），重新选择后覆盖 `config/workspace`。路径不存在时会报 `WORKSPACE_NOT_FOUND`，不会静默回退。日志只记录 `workspace_source`，不记录完整路径。
+模式每次根据所选 NVIDIA 卡重新推荐，手动改选仅对本次有效。总显存 **大于 16 GiB** 且满足条件时预选 DFlash，其他情况预选 MTP。DFlash 需要将 `Ornith-1.5-9B-DFlash-Q4_K_M.gguf` 放在主模型旁并通过校验，空闲显存达到 10 GiB 可用 64K，达到 11.5 GiB 可用 128K。若 `MYAI_CONTEXT` 超过档位或 DFlash 启动失败，使用 MTP。可在 `launcher.log` 查看 `spec_type`。
+
+无图形环境、CI、`MYAI_CHECK` 或指定 `MYAI_WORKSPACE` 时跳过窗口。可用 `MYAI_SPEC_MODE=mtp` 或 `dflash` 指定偏好，仍检查硬件与模型。旧版 `MyAI-set-workspace` 入口保留兼容。
 
 ## 包里有什么
 
 | 标准版内容 | 下载大小 | 用途 |
 |---|---:|---|
 | GGUF 模型分片 | 约 5.8 GB | 在本机推理，OpenCode 中显示为 `MyAI-9B` |
-| 运行时压缩包、启动器和配置 | 约 0.85 GB | 包含 llama.cpp、OpenCode、ripgrep、OpenTUI 语法资源，以及内置 Python 3.12 办公环境 |
-| 合计 | 约 6.7 GB | 不含解压后的本机缓存 |
+| 运行时压缩包、启动器和配置 | 约 0.9 GB | 包含 llama.cpp、OpenCode、ripgrep、OpenTUI 语法资源，以及内置 Python 3.12 办公环境 |
+| 合计 | 约 6.8 GB | 不含解压后的本机缓存 |
 
-无需另装 Python、Node.js 或 CUDA Toolkit。内置 Python 3.12 已随包提供 `openpyxl`（读写 `.xlsx`）、`python-docx`（读写 `.docx`）、`lxml` 和标准库 `csv`/`json`/`sqlite3`，适合离线处理销售表格、财务清单和合同文档；不包含 `pandas`、`numpy` 或 OCR。Launcher 会把该 Python 放到 `PATH` 前面，并通过 `home/.config/opencode/AGENTS.md` 告知助手可用的工具。DFlash 变体另带约 0.7 GB 的草稿模型，速度取决于硬件、上下文和任务，详见[模型说明](models.md)。
+无需另装 Python、Node.js 或 CUDA Toolkit。内置 Python 3.12 已随包提供 `openpyxl`（读写 `.xlsx`）、`python-docx`（读写 `.docx`）、`lxml`、`pandas`、`numpy`、`matplotlib`、`Pillow`、`pypdf`、`python-pptx` 和标准库 `csv`/`json`/`sqlite3`，适合离线处理销售表格、财务清单、合同文档、PDF 阅读、图片处理和 PPT/图表生成。Launcher 会把该 Python 放到 `PATH` 前面，并通过 `home/.config/opencode/AGENTS.md` 告知助手可用的工具。DFlash 变体另带约 0.7 GB 的草稿模型，速度取决于硬件、上下文和任务，详见[模型说明](models.md)。
 
 首次启动会校验并解压运行时到发布目录内的 `.myai/runtime/`。随后命中同一版本的缓存时会跳过解压。日志写入 `logs/`；工作区默认是 `workspace/`（可用文件夹选择框改为其他目录，选择结果保存在 `config/workspace`）；OpenCode 主目录写入 `home/`。Launcher 会把 OpenCode 的 HOME、XDG config/data/cache/state（以及 Windows 的 APPDATA/LOCALAPPDATA）重定向到 `home/`，并把 `TMPDIR`/`TEMP`/`TMP` 指向 `.myai/tmp/`；生成的 `opencode.json` 也写到 `home/.config/opencode/opencode.json`，通过 `OPENCODE_CONFIG` 传入并禁用项目级配置，因此不会再向工作区写入配置文件，OpenCode 的配置、会话数据和日志（包括该版本使用的 `opencode.db`，如有）都落在发布目录内。模型分片不会解压或合并，运行时直接从发布目录加载，不能只保留第一个分片。
 

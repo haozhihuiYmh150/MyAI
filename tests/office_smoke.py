@@ -22,12 +22,27 @@ from pathlib import Path
 
 import docx
 import lxml
+import matplotlib
+import numpy
 import openpyxl
+import pandas
+import pypdf
+import pptx
+from PIL import Image
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 
 root = Path(".")
 assert importlib.metadata.version("openpyxl") == "3.1.5"
 assert importlib.metadata.version("python-docx") == "1.2.0"
 assert lxml.__version__ == "6.2.1"
+assert pandas.__version__ == "3.1.2"
+assert numpy.__version__ == "2.6.0"
+assert matplotlib.__version__ == "3.11.2"
+assert importlib.metadata.version("Pillow") == "13.0.0"
+assert pypdf.__version__ == "7.4.2"
+assert importlib.metadata.version("python-pptx") == "1.0.2"
 
 workbook = openpyxl.Workbook()
 sheet = workbook.active
@@ -77,14 +92,54 @@ total = connection.execute("select sum(amount) from sales").fetchone()[0]
 connection.close()
 assert total == 60
 
+data = pandas.DataFrame({"amount": [30.5, 69.5, 10.0], "qty": [2, 3, 1]})
+assert float(data["amount"].sum()) == 110.0
+assert int(data["qty"].sum()) == 6
+assert int(numpy.array([10, 20, 30]).sum()) == 60
+
+figure, axis = plt.subplots(figsize=(2, 1))
+axis.plot([0, 1], [0, 1])
+figure.savefig(root / "sample.png", dpi=60)
+plt.close(figure)
+image = Image.open(root / "sample.png")
+assert image.size == (120, 60)
+image.resize((20, 20)).save(root / "resized.png")
+assert Image.open(root / "resized.png").size == (20, 20)
+
+writer = pypdf.PdfWriter()
+writer.add_blank_page(width=72, height=72)
+with (root / "sample.pdf").open("wb") as handle:
+    writer.write(handle)
+assert len(pypdf.PdfReader(root / "sample.pdf").pages) == 1
+
+presentation = pptx.Presentation()
+slide = presentation.slides.add_slide(presentation.slide_layouts[1])
+slide.shapes.title.text = "销售分析"
+slide.placeholders[1].text = "净销售额 100"
+presentation.save(root / "sample.pptx")
+check_presentation = pptx.Presentation(root / "sample.pptx")
+assert check_presentation.slides[0].shapes.title.text == "销售分析"
+assert "100" in check_presentation.slides[0].placeholders[1].text
+
 print(json.dumps({
     "python": ".".join(str(part) for part in __import__("sys").version_info[:3]),
     "openpyxl": importlib.metadata.version("openpyxl"),
     "python-docx": importlib.metadata.version("python-docx"),
     "lxml": lxml.__version__,
+    "pandas": pandas.__version__,
+    "numpy": numpy.__version__,
+    "matplotlib": matplotlib.__version__,
+    "Pillow": importlib.metadata.version("Pillow"),
+    "pypdf": pypdf.__version__,
+    "python-pptx": importlib.metadata.version("python-pptx"),
     "xlsx_total": 100,
     "docx_table": "20%",
     "sqlite_total": 60,
+    "pandas_total": 110,
+    "numpy_total": 60,
+    "png_size": "20x20",
+    "pdf_pages": 1,
+    "pptx_title": "销售分析",
 }, ensure_ascii=False))
 """
 

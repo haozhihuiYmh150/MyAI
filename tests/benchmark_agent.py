@@ -189,20 +189,26 @@ def start_server(
     spec_n: str,
     port: int,
     log_path: Path | None = None,
+    metrics: bool = False,
 ):
     ngl = "auto" if backend == "gpu" else "0"
     fit = "on" if backend == "gpu" else "off"
     context_limit = choose_context(read_model_context(model), override=os.environ.get("MYAI_CONTEXT"))
     cmd = [
-        str(server), "-m", str(model), "--alias", alias, "-c", str(context_limit), "-np", "1",
+        str(server), "-m", str(model), "--alias", alias, "-np", "1",
         "-ngl", ngl, "--fit", fit, "-t", str(threads),
     ]
+    # b11418: explicit -c 0 pins training context before --fit can fit all GPU layers.
+    if context_limit or backend == "cpu":
+        cmd += ["-c", str(context_limit)]
     if kv_type and kv_type != "f16":
         cmd += ["-ctk", kv_type, "-ctv", kv_type]
     if spec_type:
         cmd += ["--spec-type", spec_type, "--spec-draft-n-max", spec_n]
     if draft:
         cmd += ["--spec-draft-model", str(draft)]
+    if metrics:
+        cmd.append("--metrics")
     cmd += ["--host", "127.0.0.1", "--port", str(port)]
     env = bench.configure_lib_env(server)
     if backend == "gpu" and gpu_index is not None:

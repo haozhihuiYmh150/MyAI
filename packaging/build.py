@@ -250,6 +250,10 @@ def write_runtime_env(
         values["MYAI_SPEC_DRAFT_N_MAX"] = model.get("spec_draft_n_max", 3)
     if model.get("draft"):
         values["MYAI_SPEC_DRAFT_MODEL"] = model["draft"]["filename"]
+    variant = manifest["models"].get("ornith-9b-q4-dflash")
+    if variant and model["sha256"] == variant["sha256"]:
+        values["MYAI_DFLASH_FILE"] = variant["draft"]["filename"]
+        values["MYAI_DFLASH_SHA256"] = variant["draft"]["sha256"]
     path.write_text("".join(f"{key}={value}\n" for key, value in values.items()), encoding="utf-8")
 
 
@@ -393,6 +397,7 @@ def build(args: argparse.Namespace) -> Path:
             repo / "packaging/office-python/AGENTS.md",
         )
 
+        shutil.copyfile(repo / "launcher/myai_startup.py", runtime_dir / "myai_startup.py")
         archive_name = f"{name}.runtime.tar.gz"
         make_runtime_archive(runtime_dir, package_stage / archive_name)
         runtime_sha = sha256(package_stage / archive_name)

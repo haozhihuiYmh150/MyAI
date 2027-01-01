@@ -119,26 +119,7 @@ if [ -n "${MYAI_WORKSPACE:-}" ]; then
 elif workspace_config="$(workspace_read_config)"; then
   WORKSPACE="$(workspace_resolve "$workspace_config")"
   WORKSPACE_SOURCE="config"
-elif [ -z "${MYAI_CHECK:-}" ] && [ -z "${CI:-}" ] && { [ -n "${DISPLAY:-}" ] || [ -n "${WAYLAND_DISPLAY:-}" ]; }; then
-  pick_rc=0
-  picked="$(workspace_pick)" || pick_rc=$?
-  if [ "$pick_rc" -eq 0 ] && [ -n "$picked" ]; then
-    candidate="$(workspace_resolve "$picked")"
-    if [ -d "$candidate" ]; then
-      WORKSPACE="$candidate"
-      WORKSPACE_SOURCE="picker"
-      workspace_save "$WORKSPACE" || log "workspace_save_failed"
-    else
-      log "workspace_picker_invalid"
-    fi
-  elif [ "$pick_rc" -eq 10 ]; then
-    log "workspace_picker_cancelled"
-  fi
 fi
-if [ "$WORKSPACE_SOURCE" != "default" ]; then
-  [ -d "$WORKSPACE" ] || fail "WORKSPACE_NOT_FOUND"
-fi
-log "workspace_source=$WORKSPACE_SOURCE"
 : "${MYAI_MODEL_FILENAME:?missing runtime.env}"
 ALIAS="${MYAI_MODEL_ALIAS:-myai-ornith-9b-q4}"
 MIN_DRAM="${ENV_MIN_DRAM:-${MYAI_MIN_DRAM_GB:-16}}"
@@ -212,7 +193,7 @@ if [ -n "${MYAI_MODEL_SHARDS:-}" ]; then
   done
 fi
 DRAFT_MODEL=""
-if [ -n "${MYAI_SPEC_DRAFT_MODEL:-}" ]; then
+if [ -n "${MYAI_SPEC_DRAFT_MODEL:-}" ] && [ -z "${MYAI_DFLASH_FILE:-}" ]; then
   DRAFT_MODEL="$MODEL_ROOT/$MYAI_SPEC_DRAFT_MODEL"
   [ -f "$DRAFT_MODEL" ] || fail "DRAFT_MODEL_MISSING"
 fi
@@ -276,6 +257,9 @@ if awk -v a="$AVAIL_GB" -v m="$CPU_MIN_DRAM" 'BEGIN{exit !(a < m)}'; then fail "
 GPU_MODE=""
 GPU_INDEX=""
 BEST_FREE=0
+GPU_TOTAL=0
+GPU_NAME=""
+GPU_FREE=0
 if [ -n "$LLAMA_GPU" ]; then
   if [ "$(uname -s)" = "Darwin" ]; then
     GPU_MODE="metal"
@@ -291,12 +275,16 @@ if [ -n "$LLAMA_GPU" ]; then
         fi
       fi
       if [ "$CUDA_OK" -eq 1 ]; then
-        GPU_INFO="$(nvidia-smi --query-gpu=index,memory.free --format=csv,noheader,nounits 2>/dev/null || true)"
-        while IFS=, read -r idx free; do
+        GPU_INFO="$(nvidia-smi --query-gpu=index,memory.free,memory.total,name --format=csv,noheader,nounits 2>/dev/null || true)"
+        while IFS=, read -r idx free total name; do
           idx="$(printf '%s' "$idx" | tr -d ' ')"
           free="$(printf '%s' "$free" | tr -d ' ')"
           case "$free" in ''|*[!0-9]*) continue;; esac
-          if [ "$free" -gt "$BEST_FREE" ]; then BEST_FREE="$free"; GPU_INDEX="$idx"; fi
+          if [ -z "$GPU_INDEX" ] || [ "$free" -gt "$BEST_FREE" ]; then
+            GPU_NAME="${name# }"; GPU_FREE="$free"
+            BEST_FREE="$free"; GPU_INDEX="$idx"; GPU_TOTAL="${total// /}"
+            case "$GPU_TOTAL" in ''|*[!0-9]*) GPU_TOTAL=0;; esac
+          fi
         done <<< "$GPU_INFO"
         if [ -n "$GPU_INDEX" ] && awk -v f="$BEST_FREE" -v m="$MIN_VRAM" 'BEGIN{exit !(f/1024 >= m)}'; then
           GPU_MODE="cuda"
@@ -333,6 +321,27 @@ if [ -n "${MYAI_CONTEXT:-}" ] && [ "${MYAI_CONTEXT:-0}" != "0" ]; then
   fi
   [ -n "$CONTEXT_OVERRIDE" ] || fail "CONTEXT_SELECTION_FAILED"
 fi
+DFLASH_CONTEXT=0
+if [ -n "${MYAI_DFLASH_FILE:-}" ]; then
+  SPEC_TYPE=draft-mtp
+  SPEC_N=3
+  interactive=0
+  if [ -z "${MYAI_CHECK:-}${CI:-}${MYAI_WORKSPACE:-}" ] && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then interactive=1; fi
+  if [ -n "$OFFICE_PYTHON" ] && [ -f "$RUNTIME_ROOT/runtime/myai_startup.py" ]; then
+    rc=0
+    DFLASH_CONTEXT="$("$OFFICE_PYTHON" -I "$RUNTIME_ROOT/runtime/myai_startup.py" "$ROOT" "$WORKSPACE" \
+      "$MODEL_ROOT/$MYAI_DFLASH_FILE" "$MYAI_DFLASH_SHA256" "$GPU_TOTAL" "$BEST_FREE" "${CONTEXT_OVERRIDE:-0}" "$interactive" \
+      "--gpu-name=$GPU_NAME" "--gpu-free=$GPU_FREE" "--threads=$THREADS")" || rc=$?
+    if [ "$rc" -eq 10 ]; then log 'startup_cancelled'; exit 0; fi
+    if [ "$rc" -ne 0 ] || ! [[ "$DFLASH_CONTEXT" =~ ^[0-9]+$ ]]; then fail STARTUP_SELECTION_FAILED; fi
+    if [ "$interactive" = 1 ] && workspace_config="$(workspace_read_config)"; then
+      WORKSPACE="$(workspace_resolve "$workspace_config")"
+      WORKSPACE_SOURCE=config
+    fi
+  fi
+fi
+if [ "$WORKSPACE_SOURCE" != default ]; then [ -d "$WORKSPACE" ] || fail WORKSPACE_NOT_FOUND; fi
+log "workspace_source=$WORKSPACE_SOURCE"
 log "model_context_max=${MODEL_CONTEXT_MAX:-unknown}"
 log "context_mode=$([ -n "$CONTEXT_OVERRIDE" ] && printf override || printf auto)"
 log "context_override=${CONTEXT_OVERRIDE:-auto}"
@@ -405,6 +414,7 @@ start_llama() {
   fi
   if [ -n "$DRAFT_MODEL" ]; then
     cmd+=(--spec-draft-model "$DRAFT_MODEL")
+    if [ "$DFLASH_CONTEXT" -gt 0 ]; then cmd+=(--spec-draft-ngl 99); fi
   fi
   cmd+=(--log-jsonl --log-timestamps --metrics --host 127.0.0.1 --port "$PORT")
   "${cmd[@]}" >"$LLAMA_LOG" 2>&1 &
@@ -523,7 +533,19 @@ SERVER_START_MS="$(now_ms)"
 log "server_start"
 if [ -n "$GPU_MODE" ]; then
   if [ "$GPU_MODE" = "cuda" ]; then export CUDA_VISIBLE_DEVICES="$GPU_INDEX"; fi
-  if ! start_llama "$GPU_MODE" "$LLAMA_GPU" "auto" "on" 120 "$CONTEXT_OVERRIDE"; then
+  if [ "$GPU_MODE" = cuda ] && [ "$DFLASH_CONTEXT" -gt 0 ]; then
+    SPEC_TYPE=draft-dflash
+    SPEC_N=8
+    DRAFT_MODEL="$MODEL_ROOT/$MYAI_DFLASH_FILE"
+    if ! start_llama cuda "$LLAMA_GPU" 99 off 120 "$DFLASH_CONTEXT"; then
+      log 'dflash_start_failed_fallback_mtp'
+      SPEC_TYPE=draft-mtp
+      SPEC_N=3
+      DRAFT_MODEL=""
+      DFLASH_CONTEXT=0
+    fi
+  fi
+  if [ -z "$LLAMA_PID" ] && ! start_llama "$GPU_MODE" "$LLAMA_GPU" "auto" "on" 120 "$CONTEXT_OVERRIDE"; then
     log "gpu_start_failed"
     unset CUDA_VISIBLE_DEVICES || true
     ACTUAL_BACKEND="cpu"
@@ -533,6 +555,7 @@ if [ -n "$GPU_MODE" ]; then
 else
   if ! start_llama "cpu" "$LLAMA_CPU" "0" "on" 240 "$CONTEXT_OVERRIDE"; then fail "LLAMA_START_FAILED"; fi
 fi
+log "spec_type=$SPEC_TYPE"
 log "server_ready"
 log "bench_server_ready_ms=$(( $(now_ms) - SERVER_START_MS ))"
 cat > "$SESSION/selection.json" <<EOF

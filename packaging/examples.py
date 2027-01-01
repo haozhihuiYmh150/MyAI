@@ -20,15 +20,15 @@ CASES = [
 ]
 README = """# MyAI 演示数据
 
-本数据包与 `tests/e2e_agent.py` 自动测试使用完全相同的输入和任务说明，不包含标准答案。
+四个案例沿用自动测试的原始数据，任务说明采用日常问法，不包含标准答案。
 
 使用方法：
 
 1. 解压本数据包。
 2. 打开对应案例文件夹，阅读 `任务说明.txt`。
-3. 在 MyAI 中把该案例下的 `工作区` 文件夹选为工作区（首次启动可用文件夹选择框，之后可用 `MyAI-set-workspace` 重新选择）。
-4. 断开网络，将 `任务说明.txt` 中分隔线后的任务内容复制给 MyAI。
-5. 等待任务完成后，打开工作区中新生成的文件检查结果。
+3. 双击 MyAI，在启动窗口选择该案例下的 `工作区` 文件夹，确认运行模式后点击「启动」。
+4. 将 `任务说明.txt` 中分隔线后的问题发给 MyAI。这些案例可以离线完成。
+5. 点击对话中的探索记录，查看它读了哪些文件。可以追问结论的依据。
 
 目录：
 
@@ -61,7 +61,7 @@ def build(output: Path) -> Path:
             target = staging / folder_name
             workspace = target / "工作区"
             workspace.mkdir(parents=True)
-            prompt = task["prompt"]
+            prompt = (case_dir / "demo.txt").read_text(encoding="utf-8").strip()
             (target / "任务说明.txt").write_text(
                 "【使用方法】在 MyAI 中选择与本文件同级的“工作区”文件夹作为工作区，然后从分隔线后复制任务内容发送给 MyAI。\n"
                 "============================================================\n"

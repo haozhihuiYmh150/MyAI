@@ -51,6 +51,7 @@ function Start-Llama([string]$backend, [System.IO.FileInfo]$llama, [string]$ngl,
     if ($KvType -and $KvType -ne "f16") { $cmdArgs += @("-ctk", $KvType, "-ctv", $KvType) }
     if ($SpecType) { $cmdArgs += @("--spec-type", $SpecType, "--spec-draft-n-max", "$SpecDraftN") }
     if ($DraftPath) { $cmdArgs += @("--spec-draft-model", "`"$DraftPath`"") }
+    if ($DraftPath -and $DFlashContext -gt 0) { $cmdArgs += @("--spec-draft-ngl", "99") }
     $cmdArgs += @("--log-jsonl", "--log-timestamps", "--metrics", "--host", "127.0.0.1", "--port", "$Port")
     $script:Process = Start-Process -FilePath $llama.FullName -ArgumentList $cmdArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $llamaLog -RedirectStandardError $llamaErr
     $ready = $false
@@ -134,7 +135,7 @@ $script:PickerCancelled = $false
 
 function Read-WorkspaceFile {
     if (-not (Test-Path $WorkspaceFile)) { return $null }
-    foreach ($line in Get-Content -Path $WorkspaceFile -ErrorAction SilentlyContinue) {
+    foreach ($line in Get-Content -LiteralPath $WorkspaceFile -Encoding UTF8 -ErrorAction SilentlyContinue) {
         $value = $line.Trim().TrimStart([char]0xFEFF)
         if (-not $value -or $value.StartsWith("#")) { continue }
         return $value
@@ -213,25 +214,6 @@ if ($env:MYAI_WORKSPACE) {
 }
 if ($configuredWorkspace) {
     $Workspace = Resolve-WorkspacePath $configuredWorkspace
-    if (-not (Test-Path -PathType Container -Path $Workspace)) { Fail "WORKSPACE_NOT_FOUND" }
-} elseif ([string]::IsNullOrEmpty($env:MYAI_CHECK) -and [string]::IsNullOrEmpty($env:CI)) {
-    $selected = Select-WorkspaceFolder
-    if ($selected) {
-        $candidate = Resolve-WorkspacePath $selected
-        if (Test-Path -PathType Container -Path $candidate) {
-            $Workspace = $candidate
-            $WorkspaceSource = "picker"
-            Save-Workspace $Workspace
-        } else {
-            Log "workspace_picker_invalid"
-        }
-    } elseif ($script:PickerCancelled) {
-        Log "workspace_picker_cancelled"
-    }
-}
-Log "workspace_source=$WorkspaceSource"
-if (-not (Test-Path -PathType Container -Path $Workspace)) {
-    New-Item -ItemType Directory -Force -Path $Workspace | Out-Null
 }
 $ModelFile = $EnvMap["MYAI_MODEL_FILENAME"]
 if (-not $ModelFile) { Fail "RUNTIME_ENV_MISSING" }
@@ -253,7 +235,7 @@ if ($EnvMap["MYAI_MODEL_SHARDS"]) {
 }
 if (-not (Test-Path $ModelPath)) { Fail "MODEL_MISSING" }
 $DraftPath = ""
-if ($SpecDraftModel) {
+if ($SpecDraftModel -and -not $EnvMap["MYAI_DFLASH_FILE"]) {
     $DraftPath = Join-Path $ModelRoot $SpecDraftModel
     if (-not (Test-Path $DraftPath)) { Fail "DRAFT_MODEL_MISSING" }
 }
@@ -337,8 +319,11 @@ if ($OfficeReady) {
 $Cores = [Environment]::ProcessorCount
 $Threads = if ($env:MYAI_THREADS) { [int]$env:MYAI_THREADS } else { [Math]::Max(1, [Math]::Min(16, [int]($Cores / 2))) }
 $AvailGb = 0.0
+$MemoryTotalMiB = 0
 try {
-    $AvailGb = [math]::Round(((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1048576), 2)
+    $osInfo = Get-CimInstance Win32_OperatingSystem
+    $AvailGb = [math]::Round(($osInfo.FreePhysicalMemory / 1048576), 2)
+    $MemoryTotalMiB = [int]($osInfo.TotalVisibleMemorySize / 1024)
 } catch {
     $AvailGb = 0.0
 }
@@ -347,6 +332,9 @@ if ($AvailGb -lt $CpuMinDram) { Fail "INSUFFICIENT_DRAM" }
 $GpuMode = ""
 $GpuIndex = $null
 $BestFree = 0.0
+$GpuTotal = 0
+$GpuName = ""
+$GpuFree = 0
 if ($LlamaGpu) {
     $HasCuda = [bool](Get-ChildItem -Path (Split-Path -Parent $LlamaGpu.FullName) -Recurse -File -Filter "ggml-cuda.dll" -ErrorAction SilentlyContinue | Select-Object -First 1)
     if ($HasCuda) {
@@ -354,20 +342,24 @@ if ($LlamaGpu) {
         $lines = @()
         if ($NvidiaSmi) {
             try {
-                $lines = @(& $NvidiaSmi.Source --query-gpu=index,memory.free --format=csv,noheader,nounits 2>$null)
+                $lines = @(& $NvidiaSmi.Source --query-gpu=index,memory.free,memory.total,name --format=csv,noheader,nounits 2>$null)
             } catch {
                 $lines = @()
             }
         }
         foreach ($line in $lines) {
-            $parts = $line -split ','
+            $parts = $line -split ',', 4
             if ($parts.Count -ge 2) {
                 try {
                     $idx = $parts[0].Trim()
                     $free = [double]$parts[1].Trim()
-                    if ($free -gt $BestFree) {
+                    if ($null -eq $GpuIndex -or $free -gt $BestFree) {
+                        $GpuName = if ($parts.Count -eq 4) { $parts[3].Trim() } else { "" }
+                        $GpuFree = [int]$free
                         $BestFree = $free
                         $GpuIndex = $idx
+                        $GpuTotal = 0
+                        if ($parts.Count -ge 3 -and $parts[2].Trim() -match '^\d+$') { $GpuTotal = [int]$parts[2] }
                     }
                 } catch {}
             }
@@ -417,6 +409,33 @@ Log "model_context_max=$(if ($ModelContextMax -gt 0) { $ModelContextMax } else {
 Log "context_mode=$(if ($ContextOverride -gt 0) { 'override' } else { 'auto' })"
 Log "context_override=$(if ($ContextOverride -gt 0) { $ContextOverride } else { 'auto' })"
 
+$DFlashContext = 0
+if ($EnvMap["MYAI_DFLASH_FILE"]) {
+    $SpecType = "draft-mtp"
+    $SpecDraftN = "3"
+    $Startup = Join-Path $RuntimeRoot "runtime\myai_startup.py"
+    $Candidate = Join-Path $ModelRoot $EnvMap["MYAI_DFLASH_FILE"]
+    if ($OfficePython -and (Test-Path -LiteralPath $Startup)) {
+        $interactive = [int]([Environment]::UserInteractive -and -not $env:MYAI_CHECK -and -not $env:CI -and -not $env:MYAI_WORKSPACE)
+        $digest = $EnvMap["MYAI_DFLASH_SHA256"]
+        $hardwareArgs = @("--gpu-name=$GpuName", "--gpu-free=$GpuFree", "--threads=$Threads",
+                          "--ram-total=$MemoryTotalMiB", "--ram-free=$([int]($osInfo.FreePhysicalMemory / 1024))")
+        $choice = & $OfficePython -I $Startup $Root $Workspace $Candidate $digest $GpuTotal ([int]$BestFree) $ContextOverride $interactive @hardwareArgs
+        if ($LASTEXITCODE -eq 10) { Log "startup_cancelled"; exit 0 }
+        if ($LASTEXITCODE -ne 0 -or "$choice" -notmatch '^\d+$') { Fail "STARTUP_SELECTION_FAILED" }
+        $DFlashContext = [int]$choice
+        if ($interactive) {
+            $selected = Read-WorkspaceFile
+            if ($selected) { $Workspace = Resolve-WorkspacePath $selected; $WorkspaceSource = "config" }
+        }
+    }
+}
+if (-not (Test-Path -LiteralPath $Workspace -PathType Container)) {
+    if ($WorkspaceSource -ne "default") { Fail "WORKSPACE_NOT_FOUND" }
+    New-Item -ItemType Directory -Force -Path $Workspace | Out-Null
+}
+Log "workspace_source=$WorkspaceSource"
+
 $Hardware = [ordered]@{
     os = [ordered]@{ system = "Windows"; machine = $env:PROCESSOR_ARCHITECTURE }
     cpu = [ordered]@{ logical_cores = $Cores }
@@ -451,7 +470,20 @@ try {
     Log "server_start"
     if ($GpuMode) {
         if ($GpuMode -eq "cuda") { $env:CUDA_VISIBLE_DEVICES = "$GpuIndex" }
-        if (-not (Start-Llama $GpuMode $LlamaGpu "auto" "on" 120 $ContextOverride)) {
+        $ready = $false
+        if ($GpuMode -eq "cuda" -and $DFlashContext -gt 0) {
+            $SpecType = "draft-dflash"
+            $SpecDraftN = "8"
+            $DraftPath = $Candidate
+            $ready = Start-Llama $GpuMode $LlamaGpu "99" "off" 120 $DFlashContext
+            if (-not $ready) {
+                Log "dflash_start_failed_fallback_mtp"
+                $SpecType = "draft-mtp"
+                $SpecDraftN = "3"
+                $DraftPath = ""
+            }
+        }
+        if (-not $ready -and -not (Start-Llama $GpuMode $LlamaGpu "auto" "on" 120 $ContextOverride)) {
             Log "gpu_start_failed"
             Remove-Item "Env:CUDA_VISIBLE_DEVICES" -ErrorAction SilentlyContinue
             $ActualBackend = "cpu"
@@ -461,6 +493,7 @@ try {
     } else {
         if (-not (Start-Llama "cpu" $LlamaCpu "0" "on" 240 $ContextOverride)) { Fail "LLAMA_START_FAILED" }
     }
+    Log "spec_type=$SpecType"
     Log "server_ready"
     Log "bench_server_ready_ms=$((Get-Ms) - $ServerStart)"
     $Selection["backend"] = $ActualBackend

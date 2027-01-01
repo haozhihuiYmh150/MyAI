@@ -2,7 +2,7 @@
 
 `tests/e2e_agent.py` 使用打包后的真实模型、llama-server 和 OpenCode 执行完整任务工作区，自动检查最终交付文件、结果数值、引用依据和输入文件完整性。标准答案和评分程序都放在模型工作区之外，不随任务输入复制给模型。
 
-目前固定四个 Case，自动测试、可下载演示数据和人工录屏共用同一套输入和任务说明：
+目前固定四个 Case。自动测试和演示共用原始数据，分别使用 `task.json` 中的标准任务和 `demo.txt` 中的日常问法：
 
 | Case | 目录名 | 业务场景 | 输入规模 | 数据性质 |
 |---|---|---|---|---|
@@ -11,9 +11,15 @@
 | 财务对账 | `financial_reconciliation` | 财务、会计 | 10,004 条内部账单、10,010 条银行流水、500 个客户 | 固定随机种子生成的仿真数据 |
 | 合同审阅 | `contract_review` | 采购、商务、法务 | 约 5 万字符，三份合同、模板、制度、补充协议 | 仿真合同和制度 |
 
+## 如何解读结果
+
+四例用于测量模型在固定输入和时间预算下能交付什么。每例保留原始评分、耗时、正确项和错误示例。严格评分未通过也可以继续下一例；单次成功不代表稳定通过。超时且未评分要单列，延长时限的诊断结果不能替代原始结果。
+
+启动失败、工具不可用、录制或评分异常要单独排查。输入文件被改动等涉及用户数据的问题需要优先处理，不能只看总分。
+
 ## 内置 Office 数据环境
 
-新版离线包额外内置 Python 3.12（目标平台 x64）以及 `openpyxl` 3.1.5、`python-docx` 1.2.0、`lxml` 6.2.1，并提供标准库 `csv`、`json`、`sqlite3`。不包含 `pandas`、`numpy` 或 OCR，适合轻量表格处理和 Word 文档处理。
+离线包额外内置 Python 3.12（目标平台 x64）以及 `openpyxl` 3.1.5、`python-docx` 1.2.0、`lxml` 6.2.1、`pandas` 3.1.2、`numpy` 2.6.0、`matplotlib` 3.11.2、`Pillow` 13.0.0、`pypdf` 7.4.2、`python-pptx` 1.0.2，并提供标准库 `csv`、`json`、`sqlite3`。不包含 OCR。
 
 - Launcher 把内置 Python 放到 `PATH` 前面，并设置 UTF-8 和禁止用户 site-packages 污染相关环境变量。
 - Launcher 把 `packaging/office-python/AGENTS.md` 复制到 `home/.config/opencode/AGENTS.md`，让本地模型知道可使用哪些离线工具。
@@ -38,6 +44,18 @@ python tests/e2e_agent.py --package dist/MyAI-Linux-x64 --case redis_get_callcha
 ```bash
 python tests/test_e2e_graders.py
 ```
+
+## Web 演示录屏
+
+`tests/e2e_agent.py` 直接执行任务并将最终回复、工具和检查结果写入 JSON，无需浏览器录制。`tests/record_demo.py` 在 Linux GPU 测试机上用 Playwright Chromium 录制原生 Web 界面，依赖 FFmpeg 和 ffprobe。例如：
+
+```bash
+python3 tests/record_demo.py --package dist/MyAI-Linux-x64 --case redis_get_callchain --output videos/redis-demo --timeout 1800
+```
+
+录屏浏览器默认启用「显示推理摘要」「展开 Shell 工具调用」「展开编辑工具调用」，并点击展开探索记录。在普通浏览器可通过「设置 → 通用 → 动态」打开这三个选项。演示版示例包也采用 `demo.txt`；已发布的 RC1 附件仍为旧版。
+
+录制成功表示收到最终回复并通过视频时长检查。查看 MP4、`answer.md` 和 `report.json` 确认演示效果，内容正确性另行复核。`events.jsonl` 包含工具输出，保留在测试机。
 
 ## 各 Case 评分
 

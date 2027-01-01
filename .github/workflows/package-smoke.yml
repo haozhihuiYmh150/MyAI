@@ -33,10 +33,6 @@ jobs:
             target: ubuntu-x64
             package: MyAI-Linux-x64
             model: ornith-9b-q4
-          - os: windows-2022
-            target: windows-x64-cpu
-            package: MyAI-Windows-x64
-            model: ornith-9b-q4
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -60,6 +56,8 @@ jobs:
         run: python tests/test_e2e_graders.py
       - name: Verify context selection
         run: python tests/test_myai_context.py
+      - name: Verify startup mode selection
+        run: python tests/test_startup.py
       - name: Verify flat release and OpenCode read/rg smoke
         if: runner.os == 'Linux'
         shell: bash

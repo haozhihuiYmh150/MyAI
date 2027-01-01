@@ -3,7 +3,6 @@ name: Publish Release
 on:
   push:
     tags:
-      - "v*-windows-x64"
       - "v*-linux-x64"
 
 permissions:

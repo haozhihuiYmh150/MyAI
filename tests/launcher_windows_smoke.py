@@ -98,6 +98,7 @@ def base_env(log_root: Path) -> dict[str, str]:
     env["MYAI_CPU_MIN_DRAM_GB"] = "0"
     env.setdefault("MYAI_THREADS", "2")
     env["MYAI_LOG_ROOT"] = str(log_root)
+    env["CI"] = "1"
     env["MYAI_WORKSPACE"] = str(workspace)
     return env
 
