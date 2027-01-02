@@ -1,0 +1,44 @@
+name: Attach optional DFlash model
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing Linux release tag
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  upload:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    env:
+      TAG: ${{ inputs.tag }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check release configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ $TAG =~ ^v[0-9]+\.[0-9]+\.[0-9]+-linux-x64$ ]]
+          gh release download "$TAG" -p runtime.env
+      - name: Fetch pinned draft and verify against published runtime
+        run: |
+          draft=$(jq -ce '.models["ornith-9b-q4"].draft' packaging/manifest.json)
+          file=$(jq -r .filename <<< "$draft")
+          hash=$(jq -r .sha256 <<< "$draft")
+          grep -Fx "MYAI_DFLASH_FILE=$file" runtime.env
+          grep -Fx "MYAI_DFLASH_SHA256=$hash" runtime.env
+          url=$(jq -r '"https://huggingface.co/\(.repository)/resolve/\(.revision)/\(.filename)"' <<< "$draft")
+          curl -fsSL --retry 3 -o "$file" "$url"
+          [[ $(stat -c %s "$file") == $(jq -r .size <<< "$draft") ]]
+          printf '%s  %s\n' "$hash" "$file" > "$file.sha256"
+          sha256sum --check --strict "$file.sha256"
+          echo "FILE=$file" >> "$GITHUB_ENV"
+      - name: Append optional assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "$FILE" "$FILE.sha256"
