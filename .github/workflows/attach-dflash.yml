@@ -27,7 +27,7 @@ jobs:
           gh release download "$TAG" -p runtime.env
       - name: Fetch pinned draft and verify against published runtime
         run: |
-          draft=$(jq -ce '.models["ornith-9b-q4"].draft' packaging/manifest.json)
+          draft=$(jq -ce '.models["ornith-9b-q4-dflash"].draft' packaging/manifest.json)
           file=$(jq -r .filename <<< "$draft")
           hash=$(jq -r .sha256 <<< "$draft")
           grep -Fx "MYAI_DFLASH_FILE=$file" runtime.env
