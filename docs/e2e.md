@@ -47,6 +47,16 @@ python tests/test_e2e_graders.py
 
 ## Web 演示录屏
 
+Ubuntu CLI 测试机可通过 Xvfb 录制启动窗口和 Chrome 桌面。需预装 Chrome、Python Playwright、FFmpeg/ffprobe、中文字体、xauth、xkbcomp、xdg-open 和 xsetroot。首次执行通过 apt 下载缺少的 X11 工具并解包到 `~/.local/share/myai-x11`。每次使用独立的虚拟屏幕，结束时自动关闭。
+
+```bash
+bash tests/init_x11.sh
+bash tests/init_x11.sh python3 tests/record_x11.py --package dist/MyAI-Linux-x64 --output videos/preview --preview
+bash tests/init_x11.sh python3 tests/record_x11.py --package dist/MyAI-Linux-x64 --output videos/take1
+```
+
+预演在输入问题后停止。正式录制依次运行 Redis 和销售分析，也可传 `--case redis_get_callchain` 或 `--case retail_sales_analysis`。每次使用新的输出目录。脚本运行 `MyAI.sh`，确认 MTP 启动窗口，并由 Playwright 打开有界面 Chrome 连接启动器提供的本地 Web 服务。每例保存 MP4、截图、报告和工作区，提交后另存最终回答。人工回看时检查中文显示、工具展开、答案及产物。
+
 `tests/e2e_agent.py` 直接执行任务并将最终回复、工具和检查结果写入 JSON，无需浏览器录制。`tests/record_demo.py` 在 Linux GPU 测试机上用 Playwright Chromium 录制原生 Web 界面，依赖 FFmpeg 和 ffprobe。例如：
 
 ```bash

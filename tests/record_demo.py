@@ -177,7 +177,7 @@ def configure_demo(page, base):
     }}''')
 
 
-def interact(page, base, workspace, prompt, timeout, report, trace):
+def interact(page, base, workspace, prompt, timeout, report, trace, *, preview=False):
     configure_demo(page, base)
     directory = base64.urlsafe_b64encode(str(workspace).encode()).decode().rstrip('=')
     page.goto(f'{base}/{directory}/session', wait_until='domcontentloaded')
@@ -185,6 +185,7 @@ def interact(page, base, workspace, prompt, timeout, report, trace):
     general = page.evaluate("JSON.parse(localStorage.getItem('settings.v3')).general")
     if not all(general.get(key) is True for key in FEED):
         raise RuntimeError('OpenCode Web feed settings were not applied')
+    report['settings'] = {key: general[key] for key in FEED}
     # Read/grep/glob groups have their own disclosure, independent of the three switches.
     page.evaluate('''() => {
         window.demoStats = {expanded: 0, reasoningVisible: false};
@@ -206,6 +207,11 @@ def interact(page, base, workspace, prompt, timeout, report, trace):
     editor = page.locator('[data-component="prompt-input"]')
     editor.fill(prompt)
     page.wait_for_timeout(1800)
+    if preview:
+        visible = editor.inner_text().replace('\u200b', '')
+        if ''.join(prompt.split()) != ''.join(visible.split()):
+            raise RuntimeError(f'Prompt mismatch: {visible!r}')
+        return None
     query = '?' + urllib.parse.urlencode({'directory': str(workspace)})
     events = EventReader(base, query, trace)
     try:
