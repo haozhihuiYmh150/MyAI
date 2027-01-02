@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "generated_at": "2027-01-02 12:23 UTC",
+  "commit": "0818059528a1a44776de024717905524c7a06d65",
+  "run_url": "https://github.com/haozhihuiYmh150/MyAI/actions/runs/53292769962",
+  "results": [
+    {
+      "schema": 1,
+      "timestamp": "2027-01-02T12:03:59Z",
+      "commit": "0818059528a1a44776de024717905524c7a06d65",
+      "package": "MyAI-Linux-x64",
+      "variant": "Standard",
+      "os": "Linux 6.8.0-1077-azure",
+      "cpu": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "cpu_model": "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz",
+      "logical_cores": 4,
+      "ram_total_gb": 15.61,
+      "ram_available_gb": 14.69,
+      "ram_peak_gb": 14.16,
+      "gpu_model": null,
+      "vram_total_gb": null,
+      "vram_peak_gb": null,
+      "threads": 4,
+      "backend": "cpu",
+      "requested_backend": "cpu",
+      "gpu_index": null,
+      "context_tokens": 262144,
+      "server_ready_ms": 7280,
+      "ttft_ms": 8958,
+      "stream_total_ms": 9192,
+      "prompt_tokens": 29,
+      "predicted_tokens": 32,
+      "prompt_ms": 2765.862,
+      "predicted_ms": 6424.422,
+      "prompt_per_second": 10.484977196982351,
+      "predicted_per_second": 4.8253368162925785,
+      "draft_n": 27,
+      "draft_n_accepted": 21,
+      "draft_accept_rate": 0.7777777777777778,
+      "runs": [
+        {
+          "server_ready_ms": 7280,
+          "context_tokens": 262144,
+          "ttft_ms": 8958,
+          "stream_total_ms": 9192,
+          "prompt_tokens": 29,
+          "predicted_tokens": 32,
+          "prompt_ms": 2765.862,
+          "predicted_ms": 6424.422,
+          "prompt_per_second": 10.484977196982351,
+          "predicted_per_second": 4.8253368162925785,
+          "draft_n": 27,
+          "draft_n_accepted": 21,
+          "draft_accept_rate": 0.7777777777777778,
+          "peak_rss_gb": 14.16,
+          "peak_vram_gb": null
+        }
+      ],
+      "agent": {
+        "runtime_extract_ms": 14305,
+        "startup_to_opencode_ms": 21722,
+        "server_ready_ms": 7153,
+        "read_ms": 817812,
+        "grep_ms": 45788
+      }
+    }
+  ]
+}
